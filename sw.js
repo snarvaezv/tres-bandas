@@ -11,7 +11,8 @@
 // v10: leer las bolas desde una foto y correcciones (tocar una bola ya no borra el tiro, entre otras).
 // v11: salida (roja primero), tiros jalando y escala de fuerza corregida.
 // v12: en la revisión de la foto cada bola lleva un aro de su color.
-const CACHE = "tres-bandas-v12";
+// v13: barra "Cómo pegarle" pegada a la mesa; la foto se borra de la memoria al cerrar la revisión.
+const CACHE = "tres-bandas-v13";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png", "icono.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tres-bandas-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

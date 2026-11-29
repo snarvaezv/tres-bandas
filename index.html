@@ -80,6 +80,15 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .datos dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--suave);padding-top:2px}
 .datos dd{margin:0;min-width:0}
 .efecto{display:flex;align-items:center;gap:12px}
+/* Barra "Cómo pegarle": queda pegada a la mesa para no tener que bajar hasta la ficha */
+.golpe{display:flex;align-items:center;gap:12px;width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:8px 12px;text-align:left;color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
+.golpe[hidden]{display:none}
+.golpe svg{flex:0 0 auto}
+.golpe .gt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.golpe .g1{font:800 17px/1.2 var(--letra-num)}
+.golpe .g2{font-size:13.5px;line-height:1.3;color:var(--suave)}
+.golpe .ver{font-size:12px;color:var(--suave);white-space:nowrap;align-self:flex-end}
+.golpe:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 .efecto svg{flex:0 0 auto}
 .recorrido{margin:0;padding-left:20px}
 .recorrido li{margin:2px 0}
@@ -140,6 +149,8 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 
 
   <div class="marco-mesa"><canvas id="mesa" aria-label="Mesa de billar vista desde arriba. Arrastra una bola para moverla o usa el botón Foto para leerlas desde una foto. Con un tiro calculado, toca la mesa para verlo otra vez."></canvas><canvas id="lupa" hidden aria-hidden="true"></canvas><div class="toast" id="toast" hidden></div></div>
+
+  <button type="button" class="golpe" id="golpe" hidden></button>
 
   <div class="fila">
     <button type="button" class="btn btn-calc" id="btnCalc">Calcular cómo jugarla</button>
@@ -422,15 +433,41 @@ function textoEfecto(v) {
   return (r > 0 ? "Derecha " : "Izquierda ") + Math.abs(r) + (Math.abs(r) === 1 ? " raya" : " rayas") + " (de 3)";
 }
 function textoFuerza(c) { const i = VEL_FUERZA.findIndex(v => c <= costoDe(v)); return ["Suave", "Media", "Fuerte", "Muy fuerte"][i < 0 ? 3 : i]; }
-function svgEfecto(ef, alt) {
-  const cx = 26 + ef * 13, cy = 26 - alt * 13;
-  return `<svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
-    <circle cx="26" cy="26" r="23" fill="#f4f2ea" stroke="#8a8f93" stroke-width="1.5"/>
-    <circle cx="26" cy="26" r="15" fill="none" stroke="#c9cbc6" stroke-width="1"/>
-    <circle cx="26" cy="26" r="7.5" fill="none" stroke="#c9cbc6" stroke-width="1"/>
-    <line x1="3" y1="26" x2="49" y2="26" stroke="#c9cbc6"/><line x1="26" y1="3" x2="26" y2="49" stroke="#c9cbc6"/>
+// Bola vista de frente con el punto donde pega el taco. Se pinta del color de mi bola.
+const COLOR_BOLA = { blanca: "#f4f2ea", amarilla: "#f3c63a", roja: "#d8342c" };
+function svgEfecto(ef, alt, tam = 52) {
+  const cx = 26 + ef * 13, cy = 26 - alt * 13, linea = "rgba(0,0,0,.2)";
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 52 52" aria-hidden="true">
+    <circle cx="26" cy="26" r="23" fill="${COLOR_BOLA[estado.mia]}" stroke="#8a8f93" stroke-width="1.5"/>
+    <circle cx="26" cy="26" r="15" fill="none" stroke="${linea}" stroke-width="1"/>
+    <circle cx="26" cy="26" r="7.5" fill="none" stroke="${linea}" stroke-width="1"/>
+    <line x1="3" y1="26" x2="49" y2="26" stroke="${linea}"/><line x1="26" y1="3" x2="26" y2="49" stroke="${linea}"/>
     <circle cx="${cx}" cy="${cy}" r="5" fill="#1f6fb2" stroke="#fff" stroke-width="1.5"/></svg>`;
 }
+
+// Barra "Cómo pegarle" debajo de la mesa: lo esencial del tiro elegido sin bajar hasta la ficha
+const barraGolpe = document.getElementById("golpe");
+function pintarGolpe() {
+  const habia = !barraGolpe.hidden;
+  if (!soluciones.length) { barraGolpe.hidden = true; if (habia) medir(); return; }
+  const s = soluciones[elegida], c = s.r.rec.contacto, ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];
+  const rayas = Math.round(ef * 3);
+  const efTxt = rayas === 0 ? "Sin efecto" : `Efecto ${rayas > 0 ? "derecha" : "izquierda"} ${Math.abs(rayas)}`;
+  barraGolpe.innerHTML = `${svgEfecto(ef, alt.y, 72)}
+    <span class="gt">
+      <span class="g1">${efTxt} · ${alt.nombre.split(" (")[0]}</span>
+      <span class="g2">${textoGrosor(c.frac).split(" (")[0]} por la ${c.lado} de la ${NOMBRES[s.b1]} · Fuerza ${textoFuerza(s.r.costo).toLowerCase()}</span>
+      <span class="g2">Mira al diamante <span class="num">${fmt(s.mira.d)}</span> de la banda ${LADOS[s.mira.lado].nombre}</span>
+    </span>
+    <span class="ver">Detalle ↓</span>`;
+  barraGolpe.setAttribute("aria-label", `Cómo pegarle: ${efTxt}, ${alt.nombre}. Toca para ver el detalle del tiro.`);
+  barraGolpe.hidden = false;
+  if (!habia) medir();   // la mesa se encoge un poco para que la barra quepa en la pantalla
+}
+barraGolpe.addEventListener("click", () => {
+  const f = document.querySelector(".ficha");
+  if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+});
 
 function pintarResultados() {
   const caja = document.getElementById("resultados");
@@ -438,6 +475,7 @@ function pintarResultados() {
     caja.innerHTML = estado.primera !== "auto"
       ? `<div class="vacio">No encontré una carambola de tres bandas razonable tocando primero la ${NOMBRES[estado.primera]}. Prueba con la otra bola o con <b>Cualquiera</b>.</div>`
       : `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
+    pintarGolpe();
     return;
   }
   const notaSalida = esSalida() ? `<p class="nota"><b>Es la salida:</b> por reglamento hay que tocar primero la roja, así que solo muestro tiros por la roja.</p>` : "";
@@ -471,13 +509,14 @@ function pintarResultados() {
       ${s.beso ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} podría pasar cerca de la ${NOMBRES[s.b2]} y moverla (beso).</p>` : ""}
     </article>`;
   caja.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { elegida = +b.dataset.i; pintarResultados(); animar(); }));
+  pintarGolpe();
 }
 
 // ===================== Dibujo de la mesa =====================
 const lienzo = document.getElementById("mesa"), ctx = lienzo.getContext("2d");
 let esc = 100, ox = 0, oy = 0, cssW = 0, cssH = 0, progreso = 1;
 function medir() {
-  const ancho = lienzo.parentElement.clientWidth, altoMax = Math.max(360, window.innerHeight * 0.70);
+  const ancho = lienzo.parentElement.clientWidth, altoMax = Math.max(340, window.innerHeight * (barraGolpe && !barraGolpe.hidden ? 0.60 : 0.70));
   esc = Math.min(ancho / (W + 2 * BANDA), altoMax / (L + 2 * BANDA));
   cssW = Math.round(esc * (W + 2 * BANDA)); cssH = Math.round(esc * (L + 2 * BANDA));
   const dpr = window.devicePixelRatio || 1;
@@ -692,6 +731,7 @@ function limpiarSoluciones() {
   if (!soluciones.length) return;
   soluciones = []; elegida = 0;
   document.getElementById("resultados").innerHTML = `<div class="vacio">Moviste las bolas. Toca <b>Calcular</b> para ver cómo jugarla.</div>`;
+  pintarGolpe();
 }
 lienzo.addEventListener("pointerdown", ev => {
   if (estado.bloqueo) return;           // bolas bloqueadas: el dedo solo desplaza la página
@@ -1148,7 +1188,9 @@ document.getElementById("btnCancelarFoto").addEventListener("click", cerrarRevis
 function cerrarRevision() {
   panelRev.hidden = true; lectura = null;
   if (fotoRev && fotoRev.close) fotoRev.close();
-  fotoRev = null; btnFoto.focus();
+  fotoRev = null;
+  lienzoRev.width = 1; lienzoRev.height = 1;   // se borra la foto también del lienzo de revisión
+  btnFoto.focus();
 }
 
 async function cargarImagen(archivo) {

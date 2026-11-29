@@ -18,4 +18,6 @@ Prueba 1.800 direcciones de tiro con 7 efectos laterales y 4 alturas, simula los
 
 Los rebotes y el efecto usan un modelo simplificado (valores **estimados**). Con el selector *Mesa* (lenta, normal, rápida) se ajusta qué tanto abren las bandas.
 
+El ícono está en `icono.svg`; los PNG (180, 192 y 512) salen de ese archivo.
+
 No usa librerías externas ni internet: funciona sin señal después de abrirla una vez.

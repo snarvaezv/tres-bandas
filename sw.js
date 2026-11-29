@@ -1,6 +1,7 @@
 // Tres Bandas: guarda la app en el teléfono para que funcione sin señal.
 // v1: primero lo guardado (abre al instante) y en segundo plano baja la versión nueva.
-const CACHE = "tres-bandas-v1";
+// v2: lupa flotante al ubicar las bolas.
+const CACHE = "tres-bandas-v2";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tres-bandas-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

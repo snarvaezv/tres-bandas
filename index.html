@@ -1218,20 +1218,14 @@ function pintarRevision() {
   const tw = c.measureText("Abajo en la app").width + g * 8;
   c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(mx - tw / 2, my - g * 8, tw, g * 16);
   c.fillStyle = "#7fe0a0"; c.fillText("Abajo en la app", mx, my);
-  // bolas encontradas: un aro del color con que la app reconoció cada bola, con su nombre,
+  // bolas encontradas: un aro del color con que la app reconoció cada bola,
   // para comprobar de un vistazo que no confundió ningún color
   const COLOR_ARO = { blanca: "#ffffff", amarilla: "#ffc81e", roja: "#ff2a2a" };
-  c.font = `700 ${Math.round(g * 7)}px -apple-system, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
   for (const nm in lectura.bolas) {
     const bb = lectura.bolas[nm], radio = bb.r * 1.6 + g * 2;
     // borde oscuro por dentro y por fuera para que el aro se vea sobre el paño y sobre la baranda
     c.strokeStyle = "rgba(0,0,0,.85)"; c.lineWidth = g * 4.2; c.beginPath(); c.arc(bb.u, bb.v, radio, 0, 7); c.stroke();
     c.strokeStyle = COLOR_ARO[nm]; c.lineWidth = g * 2.4; c.beginPath(); c.arc(bb.u, bb.v, radio, 0, 7); c.stroke();
-    // nombre encima del aro
-    const nombre = nm[0].toUpperCase() + nm.slice(1), ancho = c.measureText(nombre).width + g * 6;
-    let ty = bb.v - radio - g * 8; if (ty < g * 6) ty = bb.v + radio + g * 8;
-    c.fillStyle = "rgba(0,0,0,.75)"; c.fillRect(bb.u - ancho / 2, ty - g * 5.5, ancho, g * 11);
-    c.fillStyle = COLOR_ARO[nm]; c.fillText(nombre, bb.u, ty);
   }
   // texto: qué encontró, qué faltó y qué tan confiable es
   const partes = [];

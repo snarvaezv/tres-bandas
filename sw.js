@@ -10,7 +10,7 @@
 // v9: botón de calcular arriba de "Mi bola".
 // v10: leer las bolas desde una foto y correcciones (tocar una bola ya no borra el tiro, entre otras).
 // v11: salida (roja primero), tiros jalando y escala de fuerza corregida.
-// v12: en la revisión de la foto cada bola lleva un aro de su color y su nombre.
+// v12: en la revisión de la foto cada bola lleva un aro de su color.
 const CACHE = "tres-bandas-v12";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png", "icono.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));

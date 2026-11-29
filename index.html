@@ -147,7 +147,6 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
   </div>
   <div class="fila">
     <button type="button" class="btn btn-calc" id="btnCalc">Calcular cómo jugarla</button>
-    <button type="button" class="btn btn-sec" id="btnEjemplo">Ejemplo</button>
   </div>
   <div id="aviso" class="aviso" hidden></div>
 
@@ -683,10 +682,6 @@ btnCalc.addEventListener("click", () => {
       calculando = false; btnCalc.disabled = false; btnCalc.textContent = "Calcular cómo jugarla";
     }
   }, 30);
-});
-document.getElementById("btnEjemplo").addEventListener("click", () => {
-  estado.bolas = JSON.parse(JSON.stringify(EJEMPLO)); estado.mia = "blanca";
-  marcar("segMia", "mia", "blanca"); limpiarSoluciones(); guardar(); dibujar();
 });
 
 pintarPrimera(); marcar("segMia", "mia", estado.mia); marcar("segMesa", "mesa", estado.mesa);

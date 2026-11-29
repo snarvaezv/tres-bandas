@@ -6,7 +6,8 @@
 // v5: mi bola puede ser la roja y se puede escoger qué bola tocar primero.
 // v6: sin selección de texto al dejar presionado y sin zoom por doble toque.
 // v7: sin botones de ubicar ni "ver el tiro otra vez"; candado arriba; tocar la mesa repite el tiro.
-const CACHE = "tres-bandas-v7";
+// v8: sin botón de ejemplo.
+const CACHE = "tres-bandas-v8";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png", "icono.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tres-bandas-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

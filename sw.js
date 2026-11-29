@@ -2,7 +2,8 @@
 // v1: primero lo guardado (abre al instante) y en segundo plano baja la versión nueva.
 // v2: lupa flotante al ubicar las bolas.
 // v3: ícono nuevo y etiquetas de diamantes que no se montan.
-const CACHE = "tres-bandas-v3";
+// v4: candado para bloquear las bolas y configuración escondida.
+const CACHE = "tres-bandas-v4";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png", "icono.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tres-bandas-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

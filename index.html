@@ -287,14 +287,20 @@ function buscar() {
     if (ALTURAS[g.ia].s < 0) puntaje *= 0.82;
     if (r.costo > 11) puntaje *= 0.6; else if (r.costo > 7) puntaje *= 0.85;
     if (c.frac < 0.15) puntaje *= 0.6;
-    if (c.bandasAntes > 0) puntaje *= 0.85;
+    // la banda previa es más difícil en la práctica: cada error de la banda se suma al del choque
+    if (c.bandasAntes > 0) puntaje *= Math.pow(0.45, c.bandasAntes);
     if (r.bandas > 4) puntaje *= Math.pow(0.85, r.bandas - 4);
     if (beso) puntaje *= 0.45;
     const sol = { ang, ancho, puntaje, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     const previo = mejores.get(g.clave);
     if (!previo || previo.puntaje < puntaje) mejores.set(g.clave, sol);
   }
-  return [...mejores.values()].sort((a, b) => b.puntaje - a.puntaje).slice(0, 6);
+  // Prioridad a "bola primero": hasta 4 de esas y hasta 2 de banda previa; si faltan, se completa con las otras
+  const todas = [...mejores.values()].sort((a, b) => b.puntaje - a.puntaje);
+  const bola = todas.filter(x => !x.r.rec.contacto.bandasAntes), banda = todas.filter(x => x.r.rec.contacto.bandasAntes);
+  const lista = [...bola.slice(0, 4), ...banda.slice(0, 2)];
+  for (const x of todas) { if (lista.length >= 6) break; if (!lista.includes(x)) lista.push(x); }
+  return lista.sort((a, b) => b.puntaje - a.puntaje);
 }
 
 // ===================== Textos de la ficha =====================
@@ -329,7 +335,7 @@ function pintarResultados() {
   }
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>Opción ${i + 1} · ${tx}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>Opción ${i + 1} · ${tx}${s.r.rec.contacto.bandasAntes ? " · banda previa" : ""}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
   const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];

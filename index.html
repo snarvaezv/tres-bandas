@@ -195,7 +195,14 @@ const NOMBRES = { blanca: "blanca", amarilla: "amarilla", roja: "roja" };
 // ret = cuánto se conserva la velocidad paralela a la banda. Valores aproximados (estimados).
 const MESAS = { lenta: { e: .72, ret: .90 }, normal: { e: .78, ret: .94 }, rapida: { e: .84, ret: .97 } };
 const K_EFECTO = 0.35;     // cuánto empuja el efecto lateral en cada banda
-const COSTO_MAX = 16;      // "energía" máxima razonable de un tiro (aprox. metros recorridos)
+// "Costo" de un tiro = metros que la bola rodaría a la velocidad de salida para gastar la misma energía.
+// Con el freno del paño (FRENO, m/s², estimado) eso da la velocidad con que hay que salir: v = √(2·FRENO·costo).
+// Antes el tope era 16 (una salida suave) y la app descartaba tiros normales de fuerza media o fuerte,
+// por ejemplo la salida clásica.
+const FRENO = 0.1;
+const VEL_FUERZA = [2, 3.5, 5, 7];   // m/s: hasta aquí es suave, media, fuerte y muy fuerte (estimados)
+const costoDe = v => v * v / (2 * FRENO);
+const COSTO_MAX = costoDe(VEL_FUERZA[3]);
 
 const LADOS = {
   izq: { n: { x: -1, y: 0 }, nombre: "larga izquierda" },
@@ -204,8 +211,11 @@ const LADOS = {
   sup: { n: { x: 0, y: 1 }, nombre: "corta de arriba" }
 };
 const EFECTOS = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1];   // izquierda (-) … derecha (+), en tercios ("rayas")
+// s: cuánto avanza (+) o se devuelve (-) la bola después del choque. Debajo del ecuador = "jalando".
 const ALTURAS = [
-  { s: -0.45, y: -0.65, nombre: "Baja (retroceso)" },
+  { s: -0.70, y: -0.8, nombre: "Muy baja (jalar fuerte)" },
+  { s: -0.45, y: -0.55, nombre: "Baja (jalando)" },
+  { s: -0.20, y: -0.28, nombre: "Media baja (jalar suave)" },
   { s: 0.06, y: 0, nombre: "Al centro" },
   { s: 0.29, y: 0.35, nombre: "Media alta" },
   { s: 0.50, y: 0.7, nombre: "Alta (seguimiento)" }
@@ -245,7 +255,7 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
   const rec = grabar ? { puntos: [[px, py]], bandas: [], contacto: null } : null;
   for (let it = 0; it < 14; it++) {
     const vel = Math.hypot(vx, vy);
-    if (vel < 0.06) return null;
+    if (vel < 0.02) return null;
     const ux = vx / vel, uy = vy / vel;
     let t = Infinity, tipo = null, bi = -1, tt;
     if (ux > 1e-9) { tt = (W - R - px) / ux; if (tt < t) { t = tt; tipo = "der"; } }
@@ -322,8 +332,20 @@ function puntoMira(p, ang) {
 
 // Barre todas las direcciones y combinaciones de efecto; agrupa los ángulos seguidos que dan la misma
 // carambola y se queda con el centro del grupo. Un grupo ancho = tiro con más margen de error.
+// ¿Es la posición de salida? Roja en un punto, la bola del contrario en el otro y la mía al lado de esa,
+// sobre la misma línea. En la salida el reglamento obliga a tocar primero la roja.
+function esSalida() {
+  const mia = estado.mia; if (mia === "roja") return false;
+  const otra = mia === "blanca" ? "amarilla" : "blanca", b = estado.bolas, tol = 0.05;
+  const enPunto = (p, y) => Math.hypot(p.x - W / 2, p.y - y) < tol;
+  const [abajo, arriba] = [L / 4, 3 * L / 4];
+  const ok = (enPunto(b.roja, arriba) && enPunto(b[otra], abajo)) || (enPunto(b.roja, abajo) && enPunto(b[otra], arriba));
+  return ok && Math.abs(b[mia].y - b[otra].y) < tol && Math.abs(b[mia].x - b[otra].x) < 0.3;
+}
+
 function buscar() {
   const mia = estado.mia, otras = ["blanca", "amarilla", "roja"].filter(b => b !== mia);
+  const primera = esSalida() ? "roja" : estado.primera;
   const taco = estado.bolas[mia], objs = otras.map(b => estado.bolas[b]);
   const N = 1800, paso = 2 * Math.PI / N, pasoGrados = 360 / N;
   const grupos = [];
@@ -358,14 +380,15 @@ function buscar() {
     const ancho = g.n * pasoGrados;
     let puntaje = ancho;
     puntaje *= 1 - 0.15 * Math.abs(EFECTOS[g.ie]);
-    if (ALTURAS[g.ia].s < 0) puntaje *= 0.82;
-    if (r.costo > 11) puntaje *= 0.6; else if (r.costo > 7) puntaje *= 0.85;
+    // jalar es algo más difícil de controlar que pegar arriba, más entre más abajo
+    if (ALTURAS[g.ia].s < 0) puntaje *= 1 + 0.35 * ALTURAS[g.ia].s;
+    if (r.costo > costoDe(VEL_FUERZA[2])) puntaje *= 0.6; else if (r.costo > costoDe(VEL_FUERZA[1])) puntaje *= 0.85;
     if (c.frac < 0.15) puntaje *= 0.6;
     // la banda previa es más difícil en la práctica: cada error de la banda se suma al del choque
     if (c.bandasAntes > 0) puntaje *= Math.pow(0.45, c.bandasAntes);
     if (r.bandas > 4) puntaje *= Math.pow(0.85, r.bandas - 4);
     if (beso) puntaje *= 0.45;
-    if (estado.primera !== "auto" && otras[c.bola] !== estado.primera) continue;   // el jugador eligió qué bola tocar primero
+    if (primera !== "auto" && otras[c.bola] !== primera) continue;   // el jugador eligió qué bola tocar primero (o es la salida)
     const sol = { ang, ancho, puntaje, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     const previo = mejores.get(g.clave);
     if (!previo || previo.puntaje < puntaje) mejores.set(g.clave, sol);
@@ -375,6 +398,13 @@ function buscar() {
   const bola = todas.filter(x => !x.r.rec.contacto.bandasAntes), banda = todas.filter(x => x.r.rec.contacto.bandasAntes);
   const lista = [...bola.slice(0, 4), ...banda.slice(0, 2)];
   for (const x of todas) { if (lista.length >= 6) break; if (!lista.includes(x)) lista.push(x); }
+  // Siempre se muestra al menos una opción jalando (taco debajo del ecuador) si existe alguna: los tiros
+  // jalados suelen tener menos margen en el modelo y quedaban por fuera de la lista.
+  const jalada = x => ALTURAS[x.ia].s < 0;
+  if (!lista.some(jalada)) {
+    const mejorJalada = todas.find(jalada);
+    if (mejorJalada) { if (lista.length >= 6) lista.pop(); lista.push(mejorJalada); }
+  }
   return lista.sort((a, b) => b.puntaje - a.puntaje);
 }
 
@@ -391,7 +421,7 @@ function textoEfecto(v) {
   if (r === 0) return "Sin efecto lateral";
   return (r > 0 ? "Derecha " : "Izquierda ") + Math.abs(r) + (Math.abs(r) === 1 ? " raya" : " rayas") + " (de 3)";
 }
-function textoFuerza(c) { return c < 4 ? "Suave" : c < 7 ? "Media" : c < 11 ? "Fuerte" : "Muy fuerte"; }
+function textoFuerza(c) { const i = VEL_FUERZA.findIndex(v => c <= costoDe(v)); return ["Suave", "Media", "Fuerte", "Muy fuerte"][i < 0 ? 3 : i]; }
 function svgEfecto(ef, alt) {
   const cx = 26 + ef * 13, cy = 26 - alt * 13;
   return `<svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
@@ -410,9 +440,10 @@ function pintarResultados() {
       : `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
     return;
   }
+  const notaSalida = esSalida() ? `<p class="nota"><b>Es la salida:</b> por reglamento hay que tocar primero la roja, así que solo muestro tiros por la roja.</p>` : "";
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>Opción ${i + 1} · ${tx}${s.r.rec.contacto.bandasAntes ? " · banda previa" : ""}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>Opción ${i + 1} · ${tx}${s.r.rec.contacto.bandasAntes ? " · banda previa" : ""}${ALTURAS[s.ia].s < 0 ? " · jalando" : ""}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
   const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];
@@ -424,6 +455,7 @@ function pintarResultados() {
   const lista = s.r.rec.bandas.map((b, i) =>
     `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, diamante <span class="num">${fmt(b.d)}</span>${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
   caja.innerHTML = `
+    ${notaSalida}
     <div class="chips" role="group" aria-label="Formas de jugarla">${chips}</div>
     <article class="ficha">
       <h2>${titulo}</h2>

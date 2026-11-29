@@ -16,7 +16,11 @@ Las bolas se pueden ubicar arrastrándolas o con el botón **Foto**: tomas (o es
 Uso: abrir https://snarvaezv.github.io/tres-bandas/ en Safari del iPhone → Compartir → Agregar a inicio.
 
 ## Cómo calcula
-Prueba 1.800 direcciones de tiro con 7 efectos laterales y 4 alturas, simula los rebotes en las bandas y se queda con los tiros en que la bola toca tres bandas antes de la segunda bola. Entre más direcciones seguidas sirvan para el mismo recorrido, más fácil es el tiro.
+Prueba 1.800 direcciones de tiro con 7 efectos laterales y 7 alturas (tres de ellas debajo del ecuador, jalando), simula los rebotes en las bandas y se queda con los tiros en que la bola toca tres bandas antes de la segunda bola. Entre más direcciones seguidas sirvan para el mismo recorrido, más fácil es el tiro. Siempre muestra al menos una opción jalando si existe.
+
+Si las bolas están en la posición de salida, solo muestra tiros que tocan primero la roja, como manda el reglamento.
+
+La fuerza se estima con la velocidad de salida que necesita el tiro (suave hasta 2 m/s, media hasta 3,5, fuerte hasta 5, muy fuerte hasta 7), con un freno del paño **estimado**.
 
 Los rebotes y el efecto usan un modelo simplificado (valores **estimados**). Con el selector *Mesa* (lenta, normal, rápida) se ajusta qué tanto abren las bandas.
 

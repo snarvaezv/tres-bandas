@@ -140,7 +140,12 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
     <div class="seg" id="segMia" role="group" aria-label="Bola con la que juegas">
       <button type="button" data-mia="blanca" aria-pressed="true"><span class="punto p-blanca"></span>Blanca</button>
       <button type="button" data-mia="amarilla" aria-pressed="false"><span class="punto p-amarilla"></span>Amarilla</button>
+      <button type="button" data-mia="roja" aria-pressed="false"><span class="punto p-roja"></span>Roja</button>
     </div>
+  </div>
+  <div class="fila">
+    <span class="etq">Primero</span>
+    <div class="seg" id="segPrimera" role="group" aria-label="Bola que quieres tocar primero"></div>
   </div>
   <div class="fila">
     <button type="button" class="btn btn-calc" id="btnCalc">Calcular cómo jugarla</button>
@@ -188,13 +193,13 @@ const ALTURAS = [
 // ===================== Estado =====================
 const CLAVE = "billar3b-v1";
 const EJEMPLO = { blanca: { x: 1.13, y: 0.60 }, amarilla: { x: 1.06, y: 0.33 }, roja: { x: 0.60, y: 0.64 } };
-let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", ubicar: "blanca", bloqueo: false };
+let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", ubicar: "blanca", bloqueo: false, primera: "auto" };
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || "null");
   if (g && g.bolas) estado = Object.assign(estado, g);
 } catch (e) { /* sin memoria guardada: se usa el ejemplo */ }
 function guardar() {
-  try { localStorage.setItem(CLAVE, JSON.stringify({ bolas: estado.bolas, mia: estado.mia, mesa: estado.mesa, bloqueo: estado.bloqueo })); }
+  try { localStorage.setItem(CLAVE, JSON.stringify({ bolas: estado.bolas, mia: estado.mia, mesa: estado.mesa, bloqueo: estado.bloqueo, primera: estado.primera })); }
   catch (e) { mostrarAviso("No se pudo guardar la posición en este teléfono. La app sigue funcionando, pero al cerrarla se perderá."); }
 }
 let soluciones = [], elegida = 0, calculando = false;
@@ -325,6 +330,7 @@ function buscar() {
     if (c.bandasAntes > 0) puntaje *= Math.pow(0.45, c.bandasAntes);
     if (r.bandas > 4) puntaje *= Math.pow(0.85, r.bandas - 4);
     if (beso) puntaje *= 0.45;
+    if (estado.primera !== "auto" && otras[c.bola] !== estado.primera) continue;   // el jugador eligió qué bola tocar primero
     const sol = { ang, ancho, puntaje, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     const previo = mejores.get(g.clave);
     if (!previo || previo.puntaje < puntaje) mejores.set(g.clave, sol);
@@ -364,7 +370,9 @@ function svgEfecto(ef, alt) {
 function pintarResultados() {
   const caja = document.getElementById("resultados");
   if (!soluciones.length) {
-    caja.innerHTML = `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
+    caja.innerHTML = estado.primera !== "auto"
+      ? `<div class="vacio">No encontré una carambola de tres bandas razonable tocando primero la ${NOMBRES[estado.primera]}. Prueba con la otra bola o con <b>Cualquiera</b>.</div>`
+      : `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
     return;
   }
   const chips = soluciones.map((s, i) => {
@@ -651,7 +659,20 @@ function marcar(idGrupo, attr, valor) {
   document.querySelectorAll(`#${idGrupo} button`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[attr] === valor)));
 }
 document.querySelectorAll("#segUbicar button").forEach(b => b.addEventListener("click", () => { estado.ubicar = b.dataset.bola; marcar("segUbicar", "bola", estado.ubicar); dibujar(); }));
-document.querySelectorAll("#segMia button").forEach(b => b.addEventListener("click", () => { estado.mia = b.dataset.mia; marcar("segMia", "mia", estado.mia); limpiarSoluciones(); guardar(); dibujar(); }));
+document.querySelectorAll("#segMia button").forEach(b => b.addEventListener("click", () => { estado.mia = b.dataset.mia; marcar("segMia", "mia", estado.mia); pintarPrimera(); limpiarSoluciones(); guardar(); dibujar(); }));
+// "Primero": jugar por cualquiera o escoger la bola que se toca primero (las dos que no son la tuya)
+function pintarPrimera() {
+  const otras = ["blanca", "amarilla", "roja"].filter(b => b !== estado.mia);
+  if (!otras.includes(estado.primera)) estado.primera = "auto";
+  const seg = document.getElementById("segPrimera");
+  seg.innerHTML = `<button type="button" data-primera="auto">Cualquiera</button>` +
+    otras.map(b => `<button type="button" data-primera="${b}"><span class="punto p-${b}"></span>${b[0].toUpperCase() + b.slice(1)}</button>`).join("");
+  marcar("segPrimera", "primera", estado.primera);
+  seg.querySelectorAll("button").forEach(x => x.addEventListener("click", () => {
+    estado.primera = x.dataset.primera; marcar("segPrimera", "primera", estado.primera); guardar();
+    btnCalc.click();   // calcula de una vez con la bola elegida
+  }));
+}
 document.querySelectorAll("#segMesa button").forEach(b => b.addEventListener("click", () => { estado.mesa = b.dataset.mesa; marcar("segMesa", "mesa", estado.mesa); limpiarSoluciones(); guardar(); dibujar(); }));
 function mostrarAviso(t) { const a = document.getElementById("aviso"); a.textContent = t; a.hidden = !t; }
 
@@ -676,7 +697,7 @@ document.getElementById("btnEjemplo").addEventListener("click", () => {
   marcar("segMia", "mia", "blanca"); limpiarSoluciones(); guardar(); dibujar();
 });
 
-marcar("segMia", "mia", estado.mia); marcar("segMesa", "mesa", estado.mesa); marcar("segUbicar", "bola", estado.ubicar);
+pintarPrimera(); marcar("segMia", "mia", estado.mia); marcar("segMesa", "mesa", estado.mesa); marcar("segUbicar", "bola", estado.ubicar);
 
 // ----- Configuración (tipo de mesa) escondida tras el botón del engranaje -----
 const btnConfig = document.getElementById("btnConfig"), panelConfig = document.getElementById("config");

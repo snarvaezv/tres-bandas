@@ -81,13 +81,10 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .datos dd{margin:0;min-width:0}
 .efecto{display:flex;align-items:center;gap:12px}
 /* Barra "Cómo pegarle": queda pegada a la mesa para no tener que bajar hasta la ficha */
-.golpe{display:flex;align-items:center;gap:12px;width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:8px 12px;text-align:left;color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
+.golpe{display:flex;align-items:center;justify-content:space-around;gap:8px;width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:8px 12px;text-align:left;color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
 .golpe[hidden]{display:none}
 .golpe svg{flex:0 0 auto}
-.golpe .gt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.golpe .g1{font:800 17px/1.2 var(--letra-num)}
-.golpe .g2{font-size:13.5px;line-height:1.3;color:var(--suave)}
-.golpe .ver{font-size:12px;color:var(--suave);white-space:nowrap;align-self:flex-end}
+.golpe .ver{color:var(--suave);align-self:flex-end}
 .golpe:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 .efecto svg{flex:0 0 auto}
 .recorrido{margin:0;padding-left:20px}
@@ -445,6 +442,27 @@ function svgEfecto(ef, alt, tam = 52) {
     <circle cx="${cx}" cy="${cy}" r="5" fill="#1f6fb2" stroke="#fff" stroke-width="1.5"/></svg>`;
 }
 
+// Grosor visto desde atrás de mi bola: la bola a tocar y, encima, la silueta de mi bola en el momento
+// del choque. Entre más se montan, más gruesa; la silueta queda del lado por donde se le pega.
+function svgGrosor(frac, lado, b1) {
+  const r = 18, sep = 2 * r * (1 - frac) * (lado === "derecha" ? 1 : -1);
+  return `<svg width="104" height="52" viewBox="0 0 110 52" aria-hidden="true">
+    <circle cx="55" cy="26" r="${r}" fill="${COLOR_BOLA[b1]}" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
+    <circle cx="${55 + sep}" cy="26" r="${r}" fill="${COLOR_BOLA[estado.mia]}" fill-opacity=".55" stroke="var(--tinta)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <line x1="${55 + sep}" y1="4" x2="${55 + sep}" y2="48" stroke="var(--tinta)" stroke-width="1" opacity=".5"/>
+  </svg>`;
+}
+// Fuerza: cuatro barras de menor a mayor, se llenan hasta la fuerza del tiro
+function svgFuerza(costo) {
+  const i = VEL_FUERZA.findIndex(v => costo <= costoDe(v)), n = (i < 0 ? 3 : i) + 1;
+  let barras = "";
+  for (let k = 0; k < 4; k++) {
+    const h = 12 + k * 10;
+    barras += `<rect x="${2 + k * 11}" y="${48 - h}" width="8" height="${h}" rx="2" fill="${k < n ? "var(--acento)" : "var(--linea)"}"/>`;
+  }
+  return `<svg width="46" height="50" viewBox="0 0 46 50" aria-hidden="true">${barras}</svg>`;
+}
+
 // Barra "Cómo pegarle" debajo de la mesa: lo esencial del tiro elegido sin bajar hasta la ficha
 const barraGolpe = document.getElementById("golpe");
 function pintarGolpe() {
@@ -453,14 +471,9 @@ function pintarGolpe() {
   const s = soluciones[elegida], c = s.r.rec.contacto, ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];
   const rayas = Math.round(ef * 3);
   const efTxt = rayas === 0 ? "Sin efecto" : `Efecto ${rayas > 0 ? "derecha" : "izquierda"} ${Math.abs(rayas)}`;
-  barraGolpe.innerHTML = `${svgEfecto(ef, alt.y, 72)}
-    <span class="gt">
-      <span class="g1">${efTxt} · ${alt.nombre.split(" (")[0]}</span>
-      <span class="g2">${textoGrosor(c.frac).split(" (")[0]} por la ${c.lado} de la ${NOMBRES[s.b1]} · Fuerza ${textoFuerza(s.r.costo).toLowerCase()}</span>
-      <span class="g2">Mira al diamante <span class="num">${fmt(s.mira.d)}</span> de la banda ${LADOS[s.mira.lado].nombre}</span>
-    </span>
-    <span class="ver">Detalle ↓</span>`;
-  barraGolpe.setAttribute("aria-label", `Cómo pegarle: ${efTxt}, ${alt.nombre}. Toca para ver el detalle del tiro.`);
+  barraGolpe.innerHTML = `${svgEfecto(ef, alt.y, 76)}${svgGrosor(c.frac, c.lado, s.b1)}${svgFuerza(s.r.costo)}
+    <svg class="ver" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  barraGolpe.setAttribute("aria-label", `Cómo pegarle: ${efTxt}, ${alt.nombre}; ${textoGrosor(c.frac).split(" (")[0]} por la ${c.lado} de la ${NOMBRES[s.b1]}; fuerza ${textoFuerza(s.r.costo).toLowerCase()}. Toca para ver el detalle del tiro.`);
   barraGolpe.hidden = false;
   if (!habia) medir();   // la mesa se encoge un poco para que la barra quepa en la pantalla
 }

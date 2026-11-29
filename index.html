@@ -36,6 +36,8 @@ body{background:var(--fondo);color:var(--tinta);font:15px/1.45 var(--letra);-web
 header{display:flex;align-items:center;gap:12px}
 header .logo{width:46px;height:46px;border-radius:11px;flex:0 0 auto}
 header .marca{display:flex;flex-direction:column;min-width:0;flex:1}
+header h1,header small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:360px){header{gap:8px}header .logo{width:40px;height:40px}header h1{font-size:20px}header .btn-icono{width:42px;height:42px}}
 h1{margin:0;font:800 24px/1.1 var(--letra-num);letter-spacing:-.01em}
 header small{color:var(--suave);font-size:12.5px}
 .fila{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -55,7 +57,6 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .btn-icono:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 .candado{width:46px}
 .candado[aria-checked="true"]{background:var(--acento);color:var(--acento-tinta);border-color:var(--acento)}
-.seg.apagado{opacity:.45;pointer-events:none}
 .config{background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .config .seg{background:var(--fondo)}
 .config p{margin:0;font-size:12.5px;color:var(--suave)}
@@ -112,7 +113,8 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
   <circle cx="213" cy="329" r="6" fill="#ffffff" opacity=".55"/><circle cx="279" cy="253" r="6" fill="#ffffff" opacity=".6"/><circle cx="297" cy="385" r="6" fill="#ffffff" opacity=".9"/>
 </svg>
     <div class="marca"><h1>Tres Bandas</h1>
-    <small>Ubica las bolas y te digo cómo jugar la carambola</small></div>
+    <small>Cómo jugar la carambola</small></div>
+    <button type="button" class="btn-icono candado" id="btnBloqueo" role="switch" aria-checked="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg></button>
     <button type="button" class="btn-icono" id="btnConfig" aria-expanded="false" aria-controls="config" aria-label="Configuración"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
 
@@ -128,16 +130,8 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
     <p>Si en tu mesa las bandas abren más de lo que muestra la app, elige Rápida; si cierran más, Lenta.</p>
   </section>
 
-  <div class="fila">
-    <div class="seg" id="segUbicar" role="group" aria-label="Bola que vas a ubicar">
-      <button type="button" data-bola="blanca" aria-pressed="true"><span class="punto p-blanca"></span>Blanca</button>
-      <button type="button" data-bola="amarilla" aria-pressed="false"><span class="punto p-amarilla"></span>Amarilla</button>
-      <button type="button" data-bola="roja" aria-pressed="false"><span class="punto p-roja"></span>Roja</button>
-    </div>
-    <button type="button" class="btn-icono candado" id="btnBloqueo" role="switch" aria-checked="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg></button>
-  </div>
 
-  <div class="marco-mesa"><canvas id="mesa" aria-label="Mesa de billar vista desde arriba. Toca para ubicar la bola elegida o arrastra una bola para moverla."></canvas><canvas id="lupa" hidden aria-hidden="true"></canvas><div class="toast" id="toast" hidden></div></div>
+  <div class="marco-mesa"><canvas id="mesa" aria-label="Mesa de billar vista desde arriba. Arrastra una bola para moverla. Con un tiro calculado, toca la mesa para verlo otra vez."></canvas><canvas id="lupa" hidden aria-hidden="true"></canvas><div class="toast" id="toast" hidden></div></div>
 
   <div class="fila">
     <span class="etq">Mi bola</span>
@@ -197,7 +191,7 @@ const ALTURAS = [
 // ===================== Estado =====================
 const CLAVE = "billar3b-v1";
 const EJEMPLO = { blanca: { x: 1.13, y: 0.60 }, amarilla: { x: 1.06, y: 0.33 }, roja: { x: 0.60, y: 0.64 } };
-let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", ubicar: "blanca", bloqueo: false, primera: "auto" };
+let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", bloqueo: false, primera: "auto" };
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || "null");
   if (g && g.bolas) estado = Object.assign(estado, g);
@@ -406,10 +400,8 @@ function pintarResultados() {
         <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: el tiro aguanta unos <span class="num">±${fmt(s.ancho / 2)}°</span> de error en la dirección.</dd>
       </dl>
       ${s.beso ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} podría pasar cerca de la ${NOMBRES[s.b2]} y moverla (beso).</p>` : ""}
-      <div class="fila"><button type="button" class="btn btn-sec" id="btnVer">Ver el tiro otra vez</button></div>
     </article>`;
   caja.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { elegida = +b.dataset.i; pintarResultados(); animar(); }));
-  document.getElementById("btnVer").addEventListener("click", animar);
 }
 
 // ===================== Dibujo de la mesa =====================
@@ -560,7 +552,7 @@ function dibujar() {
     bola(taco.x, taco.y, COLORES[mia], progreso < 1 ? 0.45 : 1);
     if (progreso < 1) bola(fin[0], fin[1], COLORES[mia]);
   } else {
-    for (const b of ["roja", "amarilla", "blanca"]) bola(estado.bolas[b].x, estado.bolas[b].y, COLORES[b], 1, b === estado.ubicar);
+    for (const b of ["roja", "amarilla", "blanca"]) bola(estado.bolas[b].x, estado.bolas[b].y, COLORES[b]);
   }
   if (sol && arrastre) bola(estado.bolas[arrastre].x, estado.bolas[arrastre].y, COLORES[arrastre], 1, true);
 }
@@ -637,11 +629,10 @@ lienzo.addEventListener("pointerdown", ev => {
   const p = aMesa(ev);
   let cerca = null, dmin = Math.max(3 * R, 24 / esc);
   for (const b of ["blanca", "amarilla", "roja"]) { const d = Math.hypot(p.x - estado.bolas[b].x, p.y - estado.bolas[b].y); if (d < dmin) { dmin = d; cerca = b; } }
-  if (!cerca && (p.x < -0.02 || p.x > W + 0.02 || p.y < -0.02 || p.y > L + 0.02)) return;
-  arrastre = cerca || estado.ubicar;
+  if (!cerca) return;                   // tocar fuera de las bolas no mueve nada (con un tiro calculado, lo repite)
+  arrastre = cerca;
   limpiarSoluciones(); cancelAnimationFrame(idAnim); progreso = 1;
-  if (cerca) desfase = { x: estado.bolas[cerca].x - p.x, y: estado.bolas[cerca].y - p.y };   // la bola no salta al dedo
-  else { desfase = { x: 0, y: 0 }; ubicar(arrastre, p); }
+  desfase = { x: estado.bolas[cerca].x - p.x, y: estado.bolas[cerca].y - p.y };   // la bola no salta al dedo
   lienzo.setPointerCapture(ev.pointerId); dibujar(); mostrarLupa(ev);
 });
 lienzo.addEventListener("pointermove", ev => {
@@ -651,8 +642,6 @@ lienzo.addEventListener("pointermove", ev => {
 });
 const soltar = () => {
   if (!arrastre) return;
-  const orden = ["blanca", "amarilla", "roja"];
-  if (arrastre === estado.ubicar) { estado.ubicar = orden[(orden.indexOf(arrastre) + 1) % 3]; marcar("segUbicar", "bola", estado.ubicar); }
   arrastre = null; ocultarLupa(); guardar(); dibujar();
 };
 lienzo.addEventListener("pointerup", soltar);
@@ -662,7 +651,6 @@ lienzo.addEventListener("pointercancel", soltar);
 function marcar(idGrupo, attr, valor) {
   document.querySelectorAll(`#${idGrupo} button`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[attr] === valor)));
 }
-document.querySelectorAll("#segUbicar button").forEach(b => b.addEventListener("click", () => { estado.ubicar = b.dataset.bola; marcar("segUbicar", "bola", estado.ubicar); dibujar(); }));
 document.querySelectorAll("#segMia button").forEach(b => b.addEventListener("click", () => { estado.mia = b.dataset.mia; marcar("segMia", "mia", estado.mia); pintarPrimera(); limpiarSoluciones(); guardar(); dibujar(); }));
 // "Primero": jugar por cualquiera o escoger la bola que se toca primero (las dos que no son la tuya)
 function pintarPrimera() {
@@ -701,7 +689,7 @@ document.getElementById("btnEjemplo").addEventListener("click", () => {
   marcar("segMia", "mia", "blanca"); limpiarSoluciones(); guardar(); dibujar();
 });
 
-pintarPrimera(); marcar("segMia", "mia", estado.mia); marcar("segMesa", "mesa", estado.mesa); marcar("segUbicar", "bola", estado.ubicar);
+pintarPrimera(); marcar("segMia", "mia", estado.mia); marcar("segMesa", "mesa", estado.mesa);
 
 // ----- Configuración (tipo de mesa) escondida tras el botón del engranaje -----
 const btnConfig = document.getElementById("btnConfig"), panelConfig = document.getElementById("config");
@@ -717,12 +705,12 @@ function aplicarBloqueo() {
   btnBloqueo.setAttribute("aria-label", b ? "Bolas bloqueadas. Toca para poder moverlas" : "Bolas libres. Toca para bloquearlas");
   btnBloqueo.innerHTML = b ? ICONO_CERRADO : ICONO_ABIERTO;
   lienzo.style.touchAction = b ? "manipulation" : "none";
-  document.getElementById("segUbicar").classList.toggle("apagado", b);
   if (b && arrastre) soltar();
 }
 btnBloqueo.addEventListener("click", () => { estado.bloqueo = !estado.bloqueo; aplicarBloqueo(); guardar(); });
 let idToast = 0;
 lienzo.addEventListener("click", () => {
+  if (soluciones.length) { animar(); return; }   // tocar la mesa repite el tiro
   if (!estado.bloqueo) return;
   const t = document.getElementById("toast");
   t.textContent = "Bolas bloqueadas. Toca el candado para moverlas."; t.hidden = false;

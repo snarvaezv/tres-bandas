@@ -25,6 +25,10 @@
 }
 :root[data-theme="dark"]{--fondo:#0e161c;--panel:#17222a;--tinta:#e5edf2;--suave:#9aabb7;--linea:#2a3a45;--sel:#5aa7e8;--ok:#5cc08a;--medio:#e9b04a;--dificil:#f07a5f;color-scheme:dark}
 *{box-sizing:border-box}
+/* Sin selección de texto ni menú al dejar presionado, y sin zoom por doble toque
+   (el zoom con dos dedos sigue funcionando) */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 [hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--fondo);color:var(--tinta);font:15px/1.45 var(--letra);-webkit-tap-highlight-color:transparent}
@@ -712,7 +716,7 @@ function aplicarBloqueo() {
   btnBloqueo.setAttribute("aria-checked", String(b));
   btnBloqueo.setAttribute("aria-label", b ? "Bolas bloqueadas. Toca para poder moverlas" : "Bolas libres. Toca para bloquearlas");
   btnBloqueo.innerHTML = b ? ICONO_CERRADO : ICONO_ABIERTO;
-  lienzo.style.touchAction = b ? "pan-x pan-y" : "none";
+  lienzo.style.touchAction = b ? "manipulation" : "none";
   document.getElementById("segUbicar").classList.toggle("apagado", b);
   if (b && arrastre) soltar();
 }
@@ -726,6 +730,17 @@ lienzo.addEventListener("click", () => {
 });
 aplicarBloqueo();
 window.addEventListener("resize", medir);
+// respaldo para iOS: un doble toque rápido no debe ampliar la página
+let ultimoToque = 0;
+document.addEventListener("touchend", ev => {
+  const ahora = Date.now();
+  // en botones no se bloquea, para no perder un segundo toque rápido (los botones ya no hacen zoom)
+  if (ahora - ultimoToque < 350 && ev.touches.length === 0 && ev.changedTouches.length === 1 && !ev.target.closest("button, a, input, select")) ev.preventDefault();
+  ultimoToque = ahora;
+}, { passive: false });
+document.addEventListener("dblclick", ev => ev.preventDefault(), { passive: false });
+document.addEventListener("selectstart", ev => ev.preventDefault());
+lienzo.addEventListener("contextmenu", ev => ev.preventDefault());
 medir();
 
 // Funciona sin señal: guarda la app en el teléfono

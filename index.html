@@ -80,14 +80,28 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .datos dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--suave);padding-top:2px}
 .datos dd{margin:0;min-width:0}
 .efecto{display:flex;align-items:center;gap:12px}
+/* Barra "Cómo pegarle": queda pegada a la mesa para no tener que bajar hasta la ficha */
+.golpe{display:flex;align-items:center;justify-content:space-around;gap:8px;width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:8px 12px;text-align:left;color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
+.golpe[hidden]{display:none}
+.golpe svg{flex:0 0 auto}
+.golpe .ver{color:var(--suave);align-self:flex-end}
+.golpe:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 .efecto svg{flex:0 0 auto}
 .recorrido{margin:0;padding-left:20px}
 .recorrido li{margin:2px 0}
 .num{font-family:var(--letra-num);font-variant-numeric:tabular-nums;font-weight:700}
 .nota{font-size:12.5px;color:var(--suave);margin:0}
-.estimado{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--medio);color:var(--medio);border-radius:6px;padding:1px 6px;vertical-align:1px}
+.estimado{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--medio);color:var(--medio);border-radius:6px;padding:1px 6px;vertical-align:1px}
 .vacio{background:var(--panel);border:1px dashed var(--linea);border-radius:16px;padding:16px;color:var(--suave);font-size:14px}
 .aviso{background:var(--panel);border:1px solid var(--dificil);color:var(--tinta);border-radius:12px;padding:10px 12px;font-size:14px}
+.btn-foto{display:flex;align-items:center;gap:6px;min-height:48px}
+/* Revisión de la foto: ocupa toda la pantalla */
+.revision{position:fixed;inset:0;z-index:20;background:rgba(10,16,20,.97);color:#e5edf2;overflow-y:auto;display:flex;flex-direction:column;gap:10px;
+  padding:max(14px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.revision h2{margin:0;font:700 18px/1.3 var(--letra)}
+.revision canvas{width:100%;height:auto;border-radius:12px;background:#000;touch-action:auto}
+.revision p{margin:0;font-size:14px;line-height:1.45}
+.revision .btn-sec{background:#17222a;color:#e5edf2;border-color:#2a3a45}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 <!-- FIN-ESTILO -->
@@ -131,10 +145,14 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
   </section>
 
 
-  <div class="marco-mesa"><canvas id="mesa" aria-label="Mesa de billar vista desde arriba. Arrastra una bola para moverla. Con un tiro calculado, toca la mesa para verlo otra vez."></canvas><canvas id="lupa" hidden aria-hidden="true"></canvas><div class="toast" id="toast" hidden></div></div>
+  <div class="marco-mesa"><canvas id="mesa" aria-label="Mesa de billar vista desde arriba. Arrastra una bola para moverla o usa el botón Foto para leerlas desde una foto. Con un tiro calculado, toca la mesa para verlo otra vez."></canvas><canvas id="lupa" hidden aria-hidden="true"></canvas><div class="toast" id="toast" hidden></div></div>
+
+  <button type="button" class="golpe" id="golpe" hidden></button>
 
   <div class="fila">
     <button type="button" class="btn btn-calc" id="btnCalc">Calcular cómo jugarla</button>
+    <button type="button" class="btn btn-sec btn-foto" id="btnFoto" aria-label="Leer las bolas desde una foto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Foto</button>
+    <input type="file" id="entradaFoto" accept="image/*" hidden>
   </div>
   <div class="fila">
     <span class="etq">Mi bola</span>
@@ -151,7 +169,21 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
   <div id="aviso" class="aviso" hidden></div>
 
   <section class="resultados" id="resultados" aria-live="polite">
-    <div class="vacio">Ubica las tres bolas y toca <b>Calcular</b>. Aparecerán varias formas de hacer la carambola, de la más fácil a la más difícil.</div>
+    <div class="vacio">Ubica las tres bolas (arrastrándolas o con una <b>Foto</b> de la mesa) y toca <b>Calcular</b>. Aparecerán varias formas de hacer la carambola, de la más fácil a la más difícil.</div>
+  </section>
+
+  <section class="revision" id="revision" hidden role="dialog" aria-modal="true" aria-labelledby="tituloRev">
+    <h2 id="tituloRev">Revisa la lectura de la foto</h2>
+    <canvas id="fotoRev" aria-label="Foto con el paño y las bolas encontradas marcados"></canvas>
+    <p id="textoRev" aria-live="polite"></p>
+    <div class="fila" id="accionesRev">
+      <button type="button" class="btn btn-calc" id="btnUsarFoto">Usar estas posiciones</button>
+      <button type="button" class="btn btn-sec" id="btnGirarFoto">Girar 180°</button>
+    </div>
+    <div class="fila">
+      <button type="button" class="btn btn-sec" id="btnOtraFoto" style="flex:1">Otra foto</button>
+      <button type="button" class="btn btn-sec" id="btnCancelarFoto" style="flex:1">Cancelar</button>
+    </div>
   </section>
 
   <p class="nota"><span class="estimado">Estimado</span> Los recorridos salen de un modelo simplificado de rebotes y efecto. Cada mesa es distinta: úsalo como guía y practica el tiro. El tipo de mesa se ajusta en el botón de configuración.</p>
@@ -175,7 +207,14 @@ const NOMBRES = { blanca: "blanca", amarilla: "amarilla", roja: "roja" };
 //   dec: cuánto efecto queda después de cada banda.
 const BANDAS = { e: 0.742, ret: 0.736, k: 0.344, c: 1.0, dec: 0.95, a: 0.9, p: 4.73 };
 const MESAS = { lenta: 0.9, normal: 1, rapida: 1.1 };   // ajuste de la apertura según la mesa
-const COSTO_MAX = 16;      // "energía" máxima razonable de un tiro (aprox. metros recorridos)
+// "Costo" de un tiro = metros que la bola rodaría a la velocidad de salida para gastar la misma energía.
+// Con el freno del paño (FRENO, m/s², estimado) eso da la velocidad con que hay que salir: v = √(2·FRENO·costo).
+// Antes el tope era 16 (una salida suave) y la app descartaba tiros normales de fuerza media o fuerte,
+// por ejemplo la salida clásica.
+const FRENO = 0.1;
+const VEL_FUERZA = [2, 3.5, 5, 7];   // m/s: hasta aquí es suave, media, fuerte y muy fuerte (estimados)
+const costoDe = v => v * v / (2 * FRENO);
+const COSTO_MAX = costoDe(VEL_FUERZA[3]);
 
 const LADOS = {
   izq: { n: { x: -1, y: 0 }, nombre: "larga izquierda", tipo: "L" },
@@ -185,8 +224,11 @@ const LADOS = {
 };
 // Efecto lateral en la escala de los sistemas: 0 a 4 (4 = máximo). Negativo = izquierda, positivo = derecha.
 const EFECTOS = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
+// s: cuánto avanza (+) o se devuelve (-) la bola después del choque. Debajo del ecuador = "jalando".
 const ALTURAS = [
-  { s: -0.45, y: -0.65, nombre: "Baja (retroceso)" },
+  { s: -0.70, y: -0.8, nombre: "Muy baja (jalar fuerte)" },
+  { s: -0.45, y: -0.55, nombre: "Baja (jalando)" },
+  { s: -0.20, y: -0.28, nombre: "Media baja (jalar suave)" },
   { s: 0.06, y: 0, nombre: "Al centro" },
   { s: 0.29, y: 0.35, nombre: "Media alta" },
   { s: 0.50, y: 0.7, nombre: "Alta (seguimiento)" }
@@ -198,7 +240,13 @@ const EJEMPLO = { blanca: { x: 1.13, y: 0.60 }, amarilla: { x: 1.06, y: 0.33 }, 
 let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", bloqueo: false, primera: "auto" };
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || "null");
-  if (g && g.bolas) estado = Object.assign(estado, g);
+  // solo se usa lo guardado si está completo y es válido; si no, se queda el ejemplo
+  const num = v => typeof v === "number" && isFinite(v);
+  if (g && g.bolas && ["blanca", "amarilla", "roja"].every(b => g.bolas[b] && num(g.bolas[b].x) && num(g.bolas[b].y))) estado.bolas = g.bolas;
+  if (g && ["blanca", "amarilla", "roja"].includes(g.mia)) estado.mia = g.mia;
+  if (g && MESAS[g.mesa]) estado.mesa = g.mesa;
+  if (g && typeof g.bloqueo === "boolean") estado.bloqueo = g.bloqueo;
+  if (g && ["auto", "blanca", "amarilla", "roja"].includes(g.primera)) estado.primera = g.primera;
 } catch (e) { /* sin memoria guardada: se usa el ejemplo */ }
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify({ bolas: estado.bolas, mia: estado.mia, mesa: estado.mesa, bloqueo: estado.bloqueo, primera: estado.primera })); }
@@ -220,7 +268,7 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
   const rec = grabar ? { puntos: [[px, py]], bandas: [], contacto: null, favor: null } : null;
   for (let it = 0; it < 14; it++) {
     const vel = Math.hypot(vx, vy);
-    if (vel < 0.06) return null;
+    if (vel < 0.02) return null;
     const ux = vx / vel, uy = vy / vel;
     let t = Infinity, tipo = null, bi = -1, tt;
     if (ux > 1e-9) { tt = (W - R - px) / ux; if (tt < t) { t = tt; tipo = "der"; } }
@@ -365,22 +413,42 @@ function robustez(taco, objs, ang, S, s, mesa) {
   return ok / tot;
 }
 
-// Busca la carambola: barre direcciones con 9 efectos y 4 alturas, agrupa los ángulos seguidos que dan
+// ¿Es la posición de salida? Roja en un punto, la bola del contrario en el otro y la mía al lado de esa,
+// sobre la misma línea. En la salida el reglamento obliga a tocar primero la roja.
+function esSalida() {
+  const mia = estado.mia; if (mia === "roja") return false;
+  const otra = mia === "blanca" ? "amarilla" : "blanca", b = estado.bolas, tol = 0.05;
+  const enPunto = (p, y) => Math.hypot(p.x - W / 2, p.y - y) < tol;
+  const [abajo, arriba] = [L / 4, 3 * L / 4];
+  const ok = (enPunto(b.roja, arriba) && enPunto(b[otra], abajo)) || (enPunto(b.roja, abajo) && enPunto(b[otra], arriba));
+  return ok && Math.abs(b[mia].y - b[otra].y) < tol && Math.abs(b[mia].x - b[otra].x) < 0.3;
+}
+
+// Busca la carambola: barre direcciones con 9 efectos y 7 alturas, agrupa los ángulos seguidos que dan
 // el mismo recorrido, mide la robustez del centro de cada grupo y escoge opciones distintas entre sí.
 function buscar() {
   const mia = estado.mia, otras = ["blanca", "amarilla", "roja"].filter(b => b !== mia);
+  const primera = esSalida() ? "roja" : estado.primera;
   const taco = estado.bolas[mia], objs = otras.map(b => estado.bolas[b]);
   const N = 1800, paso = 2 * Math.PI / N, pasoGrados = 360 / N;
   const grupos = [];
   for (let ie = 0; ie < EFECTOS.length; ie++) for (let ia = 0; ia < ALTURAS.length; ia++) {
+    const propios = [];
     let g = null;
     for (let k = 0; k < N; k++) {
       const r = simular(taco, objs, k * paso, EFECTOS[ie], ALTURAS[ia].s, estado.mesa, false);
       const clave = r ? r.firma : null;
       if (clave && g && g.clave === clave) g.n++;
-      else { if (g) grupos.push(g); g = clave ? { clave, k0: k, n: 1, ie, ia } : null; }
+      else { if (g) propios.push(g); g = clave ? { clave, k0: k, n: 1, ie, ia } : null; }
     }
-    if (g) grupos.push(g);
+    if (g) propios.push(g);
+    // la vuelta es un círculo: si el último grupo termina en 360° y el primero empieza en 0° con el mismo
+    // recorrido, son el mismo tiro y se unen (antes salía partido en dos y parecía más difícil)
+    if (propios.length > 1) {
+      const pri = propios[0], ult = propios[propios.length - 1];
+      if (pri.k0 === 0 && ult.k0 + ult.n === N && pri.clave === ult.clave) { ult.n += pri.n; propios.shift(); }
+    }
+    grupos.push(...propios);
   }
   grupos.sort((a, b) => b.n - a.n);
   const candidatas = [];
@@ -401,10 +469,10 @@ function buscar() {
     sol.fam = familia(sol, b1);
     sol.rob = robustez(taco, objs, ang, S, alt.s, estado.mesa);
     let p = sol.rob + 0.004 * sol.ancho;
-    if (r.costo > 11) p *= 0.6; else if (r.costo > 7) p *= 0.85;
+    if (r.costo > costoDe(VEL_FUERZA[2])) p *= 0.6; else if (r.costo > costoDe(VEL_FUERZA[1])) p *= 0.85;
     if (c.frac < 0.2) p *= 0.65; else if (c.frac < 0.3) p *= 0.85;   // tomes finos: difíciles de calibrar en la mesa
     if (sol.fam.previa) p *= 0.75;                // banda previa: se suman dos errores
-    if (alt.s < 0) p *= 0.85;                     // retroceso: golpe más exigente
+    if (alt.s < 0) p *= 1 + 0.35 * alt.s;         // jalar es más exigente, más entre más abajo
     if (Math.abs(S) === 1) p *= 0.93;             // máximo efecto: más difícil de controlar
     if (!sol.fam.conocida) p *= 0.8;
     if (beso) p *= 0.45;
@@ -431,12 +499,22 @@ function buscar() {
   // si faltan opciones de bola directa, se completan con más bandas previas
   for (const x of candidatas) { if (elegidas.length + previas.length >= 6) break; if (x.fam.previa && !previas.includes(x) && previas.length < 6 - elegidas.length && !previas.some(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto && Math.abs(octavos(y) - octavos(x)) < 2)) previas.push(x); }
   elegidas.push(...previas);
+  // Siempre al menos una opción jalando (taco debajo del ecuador) si existe alguna.
+  const jalada = x => ALTURAS[x.ia].s < 0;
+  if (!elegidas.some(jalada)) {
+    const mejorJalada = candidatas.find(x => jalada(x) && !x.fam.previa) || candidatas.find(jalada);
+    if (mejorJalada) {
+      const nDirectas = elegidas.length - previas.length;
+      if (elegidas.length >= 6) elegidas.splice(nDirectas > 0 ? nDirectas - 1 : elegidas.length - 1, 1);   // sale la última directa
+      elegidas.splice(mejorJalada.fam.previa ? elegidas.length : elegidas.length - previas.length, 0, mejorJalada);
+    }
+  }
   return elegidas;
 }
 function octavos(sol) { return Math.max(1, Math.min(8, Math.round(sol.r.rec.contacto.frac * 8))); }
 
 // ===================== Textos de la ficha =====================
-function nivel(sol) { return sol.rob >= 0.45 ? ["facil", "Fácil"] : sol.rob >= 0.25 ? ["media", "Media"] : ["dificil", "Difícil"]; }
+function nivel(sol) { return sol.rob >= 0.6 ? ["facil", "Fácil"] : sol.rob >= 0.35 ? ["media", "Media"] : ["dificil", "Difícil"]; }
 function textoTome(f) {
   if (f >= 0.94) return "Bola llena";
   const oct = Math.max(1, Math.round(f * 8));
@@ -448,16 +526,57 @@ function textoEfecto(v, favor) {
   if (n === 0) return "Sin efecto";
   return `Efecto ${n} ${favor === false ? "contrario" : "a favor"} (${v > 0 ? "derecha" : "izquierda"})`;
 }
-function textoFuerza(c) { return c < 4 ? "Suave" : c < 7 ? "Media" : c < 11 ? "Fuerte" : "Muy fuerte"; }
-function svgEfecto(ef, alt) {
-  const cx = 26 + ef * 13, cy = 26 - alt * 13;
-  return `<svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
-    <circle cx="26" cy="26" r="23" fill="#f4f2ea" stroke="#8a8f93" stroke-width="1.5"/>
-    <circle cx="26" cy="26" r="15" fill="none" stroke="#c9cbc6" stroke-width="1"/>
-    <circle cx="26" cy="26" r="7.5" fill="none" stroke="#c9cbc6" stroke-width="1"/>
-    <line x1="3" y1="26" x2="49" y2="26" stroke="#c9cbc6"/><line x1="26" y1="3" x2="26" y2="49" stroke="#c9cbc6"/>
+function textoFuerza(c) { const i = VEL_FUERZA.findIndex(v => c <= costoDe(v)); return ["Suave", "Media", "Fuerte", "Muy fuerte"][i < 0 ? 3 : i]; }
+// Bola vista de frente con el punto donde pega el taco. Se pinta del color de mi bola.
+const COLOR_BOLA = { blanca: "#f4f2ea", amarilla: "#f3c63a", roja: "#d8342c" };
+function svgEfecto(ef, alt, tam = 52) {
+  const cx = 26 + ef * 13, cy = 26 - alt * 13, linea = "rgba(0,0,0,.2)";
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 52 52" aria-hidden="true">
+    <circle cx="26" cy="26" r="23" fill="${COLOR_BOLA[estado.mia]}" stroke="#8a8f93" stroke-width="1.5"/>
+    <circle cx="26" cy="26" r="15" fill="none" stroke="${linea}" stroke-width="1"/>
+    <circle cx="26" cy="26" r="7.5" fill="none" stroke="${linea}" stroke-width="1"/>
+    <line x1="3" y1="26" x2="49" y2="26" stroke="${linea}"/><line x1="26" y1="3" x2="26" y2="49" stroke="${linea}"/>
     <circle cx="${cx}" cy="${cy}" r="5" fill="#1f6fb2" stroke="#fff" stroke-width="1.5"/></svg>`;
 }
+
+// Grosor visto desde atrás de mi bola: la bola a tocar y, encima, la silueta de mi bola en el momento
+// del choque. Entre más se montan, más gruesa; la silueta queda del lado por donde se le pega.
+function svgGrosor(frac, lado, b1) {
+  const r = 18, sep = 2 * r * (1 - frac) * (lado === "derecha" ? 1 : -1);
+  return `<svg width="104" height="52" viewBox="0 0 110 52" aria-hidden="true">
+    <circle cx="55" cy="26" r="${r}" fill="${COLOR_BOLA[b1]}" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
+    <circle cx="${55 + sep}" cy="26" r="${r}" fill="${COLOR_BOLA[estado.mia]}" fill-opacity=".55" stroke="var(--tinta)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <line x1="${55 + sep}" y1="4" x2="${55 + sep}" y2="48" stroke="var(--tinta)" stroke-width="1" opacity=".5"/>
+  </svg>`;
+}
+// Fuerza: cuatro barras de menor a mayor, se llenan hasta la fuerza del tiro
+function svgFuerza(costo) {
+  const i = VEL_FUERZA.findIndex(v => costo <= costoDe(v)), n = (i < 0 ? 3 : i) + 1;
+  let barras = "";
+  for (let k = 0; k < 4; k++) {
+    const h = 12 + k * 10;
+    barras += `<rect x="${2 + k * 11}" y="${48 - h}" width="8" height="${h}" rx="2" fill="${k < n ? "var(--acento)" : "var(--linea)"}"/>`;
+  }
+  return `<svg width="46" height="50" viewBox="0 0 46 50" aria-hidden="true">${barras}</svg>`;
+}
+
+// Barra "Cómo pegarle" debajo de la mesa: lo esencial del tiro elegido sin bajar hasta la ficha
+const barraGolpe = document.getElementById("golpe");
+function pintarGolpe() {
+  const habia = !barraGolpe.hidden;
+  if (!soluciones.length) { barraGolpe.hidden = true; if (habia) medir(); return; }
+  const s = soluciones[elegida], c = s.r.rec.contacto, ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];
+  const efTxt = textoEfecto(ef, s.r.rec.favor);
+  barraGolpe.innerHTML = `${svgEfecto(ef, alt.y, 76)}${svgGrosor(c.frac, c.lado, s.b1)}${svgFuerza(s.r.costo)}
+    <svg class="ver" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  barraGolpe.setAttribute("aria-label", `Cómo pegarle: ${efTxt}, ${alt.nombre}; ${textoTome(c.frac).split(" (")[0]} por la ${c.lado} de la ${NOMBRES[s.b1]}; fuerza ${textoFuerza(s.r.costo).toLowerCase()}. Toca para ver el detalle del tiro.`);
+  barraGolpe.hidden = false;
+  if (!habia) medir();   // la mesa se encoge un poco para que la barra quepa en la pantalla
+}
+barraGolpe.addEventListener("click", () => {
+  const f = document.querySelector(".ficha");
+  if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+});
 
 function pintarResultados() {
   const caja = document.getElementById("resultados");
@@ -465,11 +584,13 @@ function pintarResultados() {
     caja.innerHTML = estado.primera !== "auto"
       ? `<div class="vacio">No encontré una carambola de tres bandas razonable tocando primero la ${NOMBRES[estado.primera]}. Prueba con la otra bola o con <b>Cualquiera</b>.</div>`
       : `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
+    pintarGolpe();
     return;
   }
+  const notaSalida = esSalida() ? `<p class="nota"><b>Es la salida:</b> por reglamento hay que tocar primero la roja, así que solo muestro tiros por la roja.</p>` : "";
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}${ALTURAS[s.ia].s < 0 ? " · jalando" : ""}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
   const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia], favor = s.r.rec.favor;
@@ -488,6 +609,7 @@ function pintarResultados() {
     ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.</dd>`
     : "";
   caja.innerHTML = `
+    ${notaSalida}
     <div class="chips" role="group" aria-label="Formas de jugarla">${chips}</div>
     <article class="ficha">
       <h2>${titulo}</h2>
@@ -504,13 +626,14 @@ function pintarResultados() {
       ${s.beso ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} podría pasar cerca de la ${NOMBRES[s.b2]} y moverla (beso).</p>` : ""}
     </article>`;
   caja.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { elegida = +b.dataset.i; pintarResultados(); animar(); }));
+  pintarGolpe();
 }
 
 // ===================== Dibujo de la mesa =====================
 const lienzo = document.getElementById("mesa"), ctx = lienzo.getContext("2d");
 let esc = 100, ox = 0, oy = 0, cssW = 0, cssH = 0, progreso = 1;
 function medir() {
-  const ancho = lienzo.parentElement.clientWidth, altoMax = Math.max(360, window.innerHeight * 0.70);
+  const ancho = lienzo.parentElement.clientWidth, altoMax = Math.max(340, window.innerHeight * (barraGolpe && !barraGolpe.hidden ? 0.60 : 0.70));
   esc = Math.min(ancho / (W + 2 * BANDA), altoMax / (L + 2 * BANDA));
   cssW = Math.round(esc * (W + 2 * BANDA)); cssH = Math.round(esc * (L + 2 * BANDA));
   const dpr = window.devicePixelRatio || 1;
@@ -669,7 +792,7 @@ function animar() {
 }
 
 // ===================== Tocar y arrastrar =====================
-let arrastre = null, desfase = { x: 0, y: 0 };
+let arrastre = null, desfase = { x: 0, y: 0 }, movio = false, inicio = { x: 0, y: 0 };
 
 // ----- Lupa flotante: muestra la bola ampliada arriba del dedo, con mira y posición en diamantes -----
 const lupa = document.getElementById("lupa"), lctx = lupa.getContext("2d");
@@ -725,6 +848,7 @@ function limpiarSoluciones() {
   if (!soluciones.length) return;
   soluciones = []; elegida = 0;
   document.getElementById("resultados").innerHTML = `<div class="vacio">Moviste las bolas. Toca <b>Calcular</b> para ver cómo jugarla.</div>`;
+  pintarGolpe();
 }
 lienzo.addEventListener("pointerdown", ev => {
   if (estado.bloqueo) return;           // bolas bloqueadas: el dedo solo desplaza la página
@@ -732,19 +856,25 @@ lienzo.addEventListener("pointerdown", ev => {
   let cerca = null, dmin = Math.max(3 * R, 24 / esc);
   for (const b of ["blanca", "amarilla", "roja"]) { const d = Math.hypot(p.x - estado.bolas[b].x, p.y - estado.bolas[b].y); if (d < dmin) { dmin = d; cerca = b; } }
   if (!cerca) return;                   // tocar fuera de las bolas no mueve nada (con un tiro calculado, lo repite)
-  arrastre = cerca;
-  limpiarSoluciones(); cancelAnimationFrame(idAnim); progreso = 1;
+  arrastre = cerca; movio = false; inicio = { x: ev.clientX, y: ev.clientY };
   desfase = { x: estado.bolas[cerca].x - p.x, y: estado.bolas[cerca].y - p.y };   // la bola no salta al dedo
-  lienzo.setPointerCapture(ev.pointerId); dibujar(); mostrarLupa(ev);
+  lienzo.setPointerCapture(ev.pointerId);
 });
 lienzo.addEventListener("pointermove", ev => {
   if (!arrastre) return;
+  // el tiro calculado solo se borra cuando la bola de verdad se mueve (un toque no lo borra)
+  if (!movio) {
+    if (Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) < 6) return;
+    movio = true; limpiarSoluciones(); cancelAnimationFrame(idAnim); progreso = 1;
+  }
   const p = aMesa(ev);
   ubicar(arrastre, { x: p.x + desfase.x, y: p.y + desfase.y }); dibujar(); mostrarLupa(ev);
 });
 const soltar = () => {
   if (!arrastre) return;
-  arrastre = null; ocultarLupa(); guardar(); dibujar();
+  const habiaMovido = movio;
+  arrastre = null; movio = false; ocultarLupa();
+  if (habiaMovido) { guardar(); dibujar(); }
 };
 lienzo.addEventListener("pointerup", soltar);
 lienzo.addEventListener("pointercancel", soltar);
@@ -771,8 +901,9 @@ document.querySelectorAll("#segMesa button").forEach(b => b.addEventListener("cl
 function mostrarAviso(t) { const a = document.getElementById("aviso"); a.textContent = t; a.hidden = !t; }
 
 const btnCalc = document.getElementById("btnCalc");
+let repetirCalculo = false;
 btnCalc.addEventListener("click", () => {
-  if (calculando) return;               // evita el doble toque
+  if (calculando) { repetirCalculo = true; return; }   // evita el doble toque; si algo cambió, se recalcula al terminar
   calculando = true; btnCalc.disabled = true; btnCalc.textContent = "Calculando…";
   setTimeout(() => {                    // deja que el botón se pinte antes de calcular
     try {
@@ -783,6 +914,7 @@ btnCalc.addEventListener("click", () => {
       mostrarAviso("Algo falló al calcular: " + e.message);
     } finally {
       calculando = false; btnCalc.disabled = false; btnCalc.textContent = "Calcular cómo jugarla";
+      if (repetirCalculo) { repetirCalculo = false; btnCalc.click(); }
     }
   }, 30);
 });
@@ -828,6 +960,460 @@ document.addEventListener("dblclick", ev => ev.preventDefault(), { passive: fals
 document.addEventListener("selectstart", ev => ev.preventDefault());
 lienzo.addEventListener("contextmenu", ev => ev.preventDefault());
 medir();
+
+// ===================== Lectura de la mesa desde una foto =====================
+// Idea: el paño es un rectángulo plano de medidas conocidas. Se buscan sus 4 bordes (rectas), se cruzan
+// para sacar las esquinas (aunque alguna quede por fuera de la foto o tapada) y con eso se "endereza"
+// la perspectiva. Luego se buscan las bolas por color y se corrige que su centro está una bola de alto
+// por encima del paño.
+const Vision = (() => {
+  function hsv(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) {
+      if (mx === r) h = 60 * (((g - b) / d) % 6);
+      else if (mx === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+      if (h < 0) h += 360;
+    }
+    return [h, mx ? d / mx : 0, mx / 255];
+  }
+  const difTono = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+
+  // Resuelve A·x = b (Gauss con pivoteo)
+  function resolver(A, b) {
+    const n = b.length, M = A.map((f, i) => [...f, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let j = c; j <= n; j++) M[r][j] -= k * M[c][j]; }
+    }
+    return M.map((f, i) => f[n] / f[i]);
+  }
+  // Homografía que lleva los puntos "de" (mesa) a "a" (foto)
+  function homografia(de, a) {
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = de[i], [u, v] = a[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    const h = resolver(A, b); if (!h) return null;
+    return [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1]];
+  }
+  const aplicar = (H, x, y) => { const w = H[2][0] * x + H[2][1] * y + H[2][2]; return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w]; };
+  function inversa3(m) {
+    const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2];
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+    return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, -(a * f - c * d) / det], [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
+  }
+  const cruce = (p, q) => { const d = p.a * q.b - p.b * q.a; if (Math.abs(d) < 1e-9) return null; return [(p.c * q.b - p.b * q.c) / d, (p.a * q.c - p.c * q.a) / d]; };
+  const areaPoligono = P => { let s = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; s += p[0] * q[1] - q[0] * p[1]; } return s / 2; };
+  function dentro(P, x, y) {
+    let s = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) s = !s;
+    return s;
+  }
+  function casco(pts) {   // envolvente convexa (cadena monótona)
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function distSeg(px, py, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
+  }
+  // Recta por mínimos cuadrados totales: a·x + b·y = c, con (a,b) unitario
+  function ajustarRecta(P) {
+    let mx = 0, my = 0; for (const p of P) { mx += p[0]; my += p[1]; } mx /= P.length; my /= P.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const p of P) { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);   // dirección de la recta
+    const a = -Math.sin(th), b = Math.cos(th);
+    return { a, b, c: a * mx + b * my };
+  }
+
+  // img: { data (RGBA), width, height }. W, L, R en metros. Devuelve { ok, error, esquinas, bolas, ... }
+  function leer(img, W, L, R) {
+    const w = img.width, h = img.height, n = w * h, d = img.data, tam = Math.max(w, h);
+    const Hh = new Float32Array(n), Ss = new Float32Array(n), Vv = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const c = hsv(d[4 * i], d[4 * i + 1], d[4 * i + 2]); Hh[i] = c[0]; Ss[i] = c[1]; Vv[i] = c[2]; }
+
+    // 1. Color del paño: el tono saturado que más se repite en el centro de la foto
+    const hist = new Float64Array(36); let cuenta = 0, total = 0;
+    for (let y = Math.floor(h * .3); y < h * .7; y += 2) for (let x = Math.floor(w * .25); x < w * .75; x += 2) {
+      const i = y * w + x; total++;
+      if (Ss[i] > .3 && Vv[i] > .2) { hist[Math.floor(Hh[i] / 10) % 36]++; cuenta++; }
+    }
+    if (cuenta < total * .2) return { ok: false, error: "No encontré el paño. Toma la foto con la mesa ocupando casi toda la imagen." };
+    let pico = 0; for (let k = 1; k < 36; k++) if (hist[k] > hist[pico]) pico = k;
+    let sx = 0, sy = 0;
+    for (let y = Math.floor(h * .3); y < h * .7; y += 2) for (let x = Math.floor(w * .25); x < w * .75; x += 2) {
+      const i = y * w + x; if (Ss[i] > .3 && Vv[i] > .2 && difTono(Hh[i], pico * 10 + 5) < 20) { sx += Math.cos(Hh[i] * Math.PI / 180); sy += Math.sin(Hh[i] * Math.PI / 180); }
+    }
+    const tono = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+    // brillo y saturación típicos del paño (las barandas suelen ser del mismo tono pero mucho más oscuras)
+    const vs = [], ss = [];
+    for (let y = Math.floor(h * .3); y < h * .7; y += 3) for (let x = Math.floor(w * .25); x < w * .75; x += 3) {
+      const i = y * w + x; if (Ss[i] > .3 && Vv[i] > .2 && difTono(Hh[i], tono) < 15) { vs.push(Vv[i]); ss.push(Ss[i]); }
+    }
+    vs.sort((a, b) => a - b); ss.sort((a, b) => a - b);
+    const vMin = Math.max(.12, vs[vs.length >> 1] * .5), sMin = Math.max(.2, ss[ss.length >> 1] * .45);
+
+    // 2. Máscara del paño y sus manchas grandes (un taco encima puede partirlo en varias)
+    const pano = new Uint8Array(n);
+    for (let i = 0; i < n; i++) pano[i] = difTono(Hh[i], tono) < 22 && Ss[i] > sMin && Vv[i] > vMin ? 1 : 0;
+    const etiqueta = new Int32Array(n), pila = new Int32Array(n), areas = [0];
+    for (let i = 0; i < n; i++) {
+      if (!pano[i] || etiqueta[i]) continue;
+      const id = areas.length; let tope = 0, a = 0; pila[tope++] = i; etiqueta[i] = id;
+      while (tope) {
+        const j = pila[--tope]; a++; const x = j % w, y = (j - x) / w;
+        if (x > 0 && pano[j - 1] && !etiqueta[j - 1]) { etiqueta[j - 1] = id; pila[tope++] = j - 1; }
+        if (x < w - 1 && pano[j + 1] && !etiqueta[j + 1]) { etiqueta[j + 1] = id; pila[tope++] = j + 1; }
+        if (y > 0 && pano[j - w] && !etiqueta[j - w]) { etiqueta[j - w] = id; pila[tope++] = j - w; }
+        if (y < h - 1 && pano[j + w] && !etiqueta[j + w]) { etiqueta[j + w] = id; pila[tope++] = j + w; }
+      }
+      areas.push(a);
+    }
+    const mayor = Math.max(...areas);
+    const sirve = areas.map(a => a >= mayor * .05 && a >= n * .01);
+    let areaPano = 0; for (let i = 0; i < n; i++) { const ok = sirve[etiqueta[i]] ? 1 : 0; pano[i] = ok; areaPano += ok; }
+    if (areaPano < n * .12) return { ok: false, error: "El paño se ve muy pequeño. Acércate o toma la foto con la mesa ocupando casi toda la imagen." };
+
+    // 3. Borde del paño. Solo cuenta el borde exterior (cerca de la envolvente), así un taco o una
+    //    persona encima no confunden. Se descartan los bordes de la foto.
+    const borde = [];
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x; if (!pano[i]) continue;
+      if (!pano[i - 1] || !pano[i + 1] || !pano[i - w] || !pano[i + w]) borde.push([x, y]);
+    }
+    const env = casco(borde), tolEnv = tam * .02;
+    const cand = borde.filter(p => { for (let k = 0; k < env.length; k++) if (distSeg(p[0], p[1], env[k], env[(k + 1) % env.length]) < tolEnv) return true; return false; });
+
+    // 4. Cuatro rectas por RANSAC (con semilla fija: el mismo resultado cada vez)
+    let semilla = 12345; const azar = m => { semilla = (semilla * 1103515245 + 12345) & 0x7fffffff; return semilla % m; };
+    let resto = cand.slice(); const rectas = [], tol = Math.max(1.5, tam * .0015);
+    for (let r = 0; r < 6 && rectas.length < 4 && resto.length > 30; r++) {
+      let mejor = null, mejorN = 0;
+      for (let it = 0; it < 700; it++) {
+        const p = resto[azar(resto.length)], q = resto[azar(resto.length)];
+        const L2 = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L2 < tam * .08) continue;
+        const a = -(q[1] - p[1]) / L2, b = (q[0] - p[0]) / L2, c = a * p[0] + b * p[1];
+        let k = 0; for (const s of resto) if (Math.abs(a * s[0] + b * s[1] - c) < tol) k++;
+        if (k > mejorN) { mejorN = k; mejor = { a, b, c }; }
+      }
+      if (!mejor || mejorN < tam * .08) break;
+      let rec = mejor;
+      for (let k = 0; k < 3; k++) { const ins = resto.filter(s => Math.abs(rec.a * s[0] + rec.b * s[1] - rec.c) < 2 * tol); rec = ajustarRecta(ins); }
+      rec.n = mejorN;
+      resto = resto.filter(s => Math.abs(rec.a * s[0] + rec.b * s[1] - rec.c) > 3 * tol);
+      // si casi coincide con una recta ya hallada, no es un borde nuevo
+      if (!rectas.some(o => Math.abs(o.a * rec.b - o.b * rec.a) < .05 && Math.abs(o.c - rec.c * Math.sign(o.a * rec.a + o.b * rec.b)) < tam * .03)) rectas.push(rec);
+    }
+    if (rectas.length < 4) return { ok: false, error: "No pude ver los cuatro bordes del paño. Toma la foto un poco más lejos para que se vea la mesa completa." };
+
+    // 5. ¿Qué rectas son opuestas? Se prueba cada pareja y gana la que mejor cubre el paño
+    let quad = null, mejorQ = -1;
+    for (const [A, B, C, D] of [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]]) {
+      const P = [cruce(rectas[A], rectas[C]), cruce(rectas[C], rectas[B]), cruce(rectas[B], rectas[D]), cruce(rectas[D], rectas[A])];
+      if (P.some(p => !p || !isFinite(p[0]) || Math.abs(p[0]) > tam * 6 || Math.abs(p[1]) > tam * 6)) continue;
+      const c = casco(P); if (c.length !== 4) continue;
+      let dentroP = 0, fueraP = 0;
+      for (let y = 0; y < h; y += 6) for (let x = 0; x < w; x += 6) {
+        const en = dentro(P, x, y), m = pano[y * w + x];
+        if (m && en) dentroP++; else if (en !== !!m) fueraP++;
+      }
+      const q = dentroP / (dentroP + fueraP);
+      if (q > mejorQ) { mejorQ = q; quad = P; }
+    }
+    if (!quad || mejorQ < .8) return { ok: false, error: "No logré encajar el paño en un rectángulo. Intenta con otra foto." };
+    if (areaPoligono(quad) > 0) quad.reverse();   // orden de las esquinas como se ven en la mesa desde arriba
+
+    // 6. Cuál lado es corto y cuál largo: se prueba cada forma y gana la que da una cámara coherente
+    //    (misma distancia focal por los dos caminos). El lado corto más cercano a la cámara queda abajo.
+    //    Detalle de las bandas: donde la cámara ve la cara de la banda, el borde azul es la base (un poco
+    //    por fuera del caucho); donde la ve por encima (la banda del lado del jugador), el borde es la nariz
+    //    del caucho, que está 37 mm arriba del paño. Se corrige en unas pocas vueltas.
+    const cx = w / 2, cy = h / 2, diag = Math.hypot(w, h);
+    const NARIZ = 0.037, BASE = 0.02;   // alto de la nariz y cuánto sale la base (estimados)
+    function camara(H, f) {
+      const Kinv = [[1 / f, 0, -cx / f], [0, 1 / f, -cy / f], [0, 0, 1]];
+      const M = [0, 1, 2].map(i => [0, 1, 2].map(j => Kinv[i][0] * H[0][j] + Kinv[i][1] * H[1][j] + Kinv[i][2] * H[2][j]));
+      const col = j => [M[0][j], M[1][j], M[2][j]], nrm = v => Math.hypot(...v);
+      let r1 = col(0), r2 = col(1), t = col(2); const lam = 2 / (nrm(r1) + nrm(r2));
+      r1 = r1.map(v => v * lam); r2 = r2.map(v => v * lam); t = t.map(v => v * lam);
+      if (t[2] < 0) { r1 = r1.map(v => -v); r2 = r2.map(v => -v); t = t.map(v => -v); }
+      const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+      const Rm = [[r1[0], r2[0], r3[0]], [r1[1], r2[1], r3[1]], [r1[2], r2[2], r3[2]]];   // columnas = ejes de la mesa
+      const C = [0, 1, 2].map(i => -(Rm[0][i] * t[0] + Rm[1][i] * t[1] + Rm[2][i] * t[2]));   // cámara en coordenadas de la mesa
+      return { Rm, t, C, zArriba: Math.sign(C[2]) || 1 };
+    }
+    function focal(H) {
+      const h1 = [H[0][0] - cx * H[2][0], H[1][0] - cy * H[2][0], H[2][0]], h2 = [H[0][1] - cx * H[2][1], H[1][1] - cy * H[2][1], H[2][1]];
+      const f2a = -(h1[0] * h2[0] + h1[1] * h2[1]) / (h1[2] * h2[2]);
+      const f2b = (h2[0] ** 2 + h2[1] ** 2 - h1[0] ** 2 - h1[1] ** 2) / (h1[2] ** 2 - h2[2] ** 2);
+      let malo = 9, f = null;
+      if (f2a > 0 && f2b > 0 && isFinite(f2a) && isFinite(f2b)) { malo = Math.abs(Math.log(f2a / f2b)) / 2; f = Math.sqrt(Math.sqrt(f2a * f2b)); }
+      if (f && (f < diag * .3 || f > diag * 4)) malo += 3;
+      return { f, malo };
+    }
+    const opciones = [];
+    for (let k = 0; k < 4; k++) {
+      const imgP = [0, 1, 2, 3].map(i => quad[(i + k) % 4]);
+      const H = homografia([[0, 0], [W, 0], [W, L], [0, L]], imgP); if (!H) continue;
+      opciones.push({ k, imgP, ...focal(H), cerca: (imgP[0][1] + imgP[1][1]) / 2 });
+    }
+    if (!opciones.length) return { ok: false, error: "No logré encajar el paño en un rectángulo. Intenta con otra foto." };
+    opciones.sort((a, b) => a.malo - b.malo);
+    // entre la mejor y su opuesta (girada 180°) gana la que deja abajo el lado más cercano a la cámara
+    const sel = opciones.filter(o => (o.k % 2) === (opciones[0].k % 2)).sort((a, b) => b.cerca - a.cerca)[0];
+    let rect = [0, W, 0, L], H = null, f = null, cam = null, focalEstimada = false;
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      const [x0, x1, y0, y1] = rect;
+      H = homografia([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], sel.imgP);
+      const fo = focal(H);
+      focalEstimada = !fo.f || fo.malo > .35;
+      f = focalEstimada ? (f || diag * .6) : fo.f;
+      cam = camara(H, f);
+      const C = cam.C, alto = C[2] * cam.zArriba;
+      if (alto <= NARIZ * 2) break;
+      // cada banda: ¿la cámara está por fuera (ve la nariz por encima) o por dentro (ve la cara y la base)?
+      const lado = (fuera, dist) => fuera ? -NARIZ * dist / (alto - NARIZ) : BASE;   // + hacia afuera, - hacia adentro
+      rect = [0 - lado(C[0] < 0, -C[0]), W + lado(C[0] > W, C[0] - W), 0 - lado(C[1] < 0, -C[1]), L + lado(C[1] > L, C[1] - L)];
+    }
+    const { Rm, t, C, zArriba } = cam;
+    const quadMesa = sel.imgP;   // esquinas en la foto: abajo-izq, abajo-der, arriba-der, arriba-izq
+    const aMesa = (u, v, z) => {      // pixel → punto de la mesa a una altura z sobre el paño
+      const dc = [(u - cx) / f, (v - cy) / f, 1];
+      const dw = [0, 1, 2].map(i => Rm[0][i] * dc[0] + Rm[1][i] * dc[1] + Rm[2][i] * dc[2]);
+      const s = (z * zArriba - C[2]) / dw[2];
+      return [C[0] + s * dw[0], C[1] + s * dw[1]];
+    };
+    const profundidad = (x, y, z) => Rm[2][0] * x + Rm[2][1] * y + Rm[2][2] * z * zArriba + t[2];
+    const Hinv = inversa3(H);
+
+    // 8. Bolas: manchas de color dentro (o apenas por fuera) del paño
+    const clase = new Uint8Array(n);   // 1 roja, 2 amarilla, 3 blanca
+    let xmin = w, xmax = 0, ymin = h, ymax = 0; for (const p of quad) { xmin = Math.min(xmin, p[0]); xmax = Math.max(xmax, p[0]); ymin = Math.min(ymin, p[1]); ymax = Math.max(ymax, p[1]); }
+    xmin = Math.max(0, Math.floor(xmin)); ymin = Math.max(0, Math.floor(ymin)); xmax = Math.min(w - 1, Math.ceil(xmax)); ymax = Math.min(h - 1, Math.ceil(ymax));
+    const margen = 0.08;
+    for (let y = ymin; y <= ymax; y++) for (let x = xmin; x <= xmax; x++) {
+      const i = y * w + x; if (pano[i]) continue;
+      const [mx, my] = aplicar(Hinv, x, y);
+      if (mx < -margen || mx > W + margen || my < -margen || my > L + margen) continue;
+      const hh = Hh[i], ss = Ss[i], vv = Vv[i];
+      if ((hh < 18 || hh > 335) && ss > .45 && vv > .25) clase[i] = 1;
+      else if (hh >= 25 && hh <= 65 && ss > .42 && vv > .35) clase[i] = 2;
+      else if (ss < .32 && vv > .58) clase[i] = 3;
+    }
+    const visto = new Uint8Array(n), nombres = { 1: "roja", 2: "amarilla", 3: "blanca" }, cands = { roja: [], amarilla: [], blanca: [] };
+    const bola = new Uint8Array(n);
+    for (let y = ymin; y <= ymax; y++) for (let x = xmin; x <= xmax; x++) {
+      const i0 = y * w + x, cl = clase[i0]; if (!cl || visto[i0]) continue;
+      // mancha del color de la bola
+      let tope = 0, a = 0, bx0 = w, bx1 = 0, by0 = h, by1 = 0; const lista = [];
+      pila[tope++] = i0; visto[i0] = 1;
+      while (tope) {
+        const j = pila[--tope]; a++; lista.push(j); const jx = j % w, jy = (j - jx) / w;
+        bx0 = Math.min(bx0, jx); bx1 = Math.max(bx1, jx); by0 = Math.min(by0, jy); by1 = Math.max(by1, jy);
+        for (const k of [j - 1, j + 1, j - w, j + w]) if (k >= 0 && k < n && !visto[k] && clase[k] === cl) { visto[k] = 1; pila[tope++] = k; }
+      }
+      if (a < 6) continue;
+      // se le suman las marcas y brillos de la bola (lo que no es paño ni sombra, pegado a la mancha)
+      const ex = Math.max(3, (bx1 - bx0) * .25), ey = Math.max(3, (by1 - by0) * .25);
+      const X0 = Math.max(0, bx0 - ex), X1 = Math.min(w - 1, bx1 + ex), Y0 = Math.max(0, by0 - ey), Y1 = Math.min(h - 1, by1 + ey);
+      tope = 0; for (const j of lista) { bola[j] = 1; pila[tope++] = j; }
+      const todos = lista.slice();
+      while (tope) {
+        const j = pila[--tope], jx = j % w, jy = (j - jx) / w;
+        for (const k of [j - 1, j + 1, j - w, j + w]) {
+          const kx = k % w, ky = (k - kx) / w;
+          if (k < 0 || k >= n || bola[k] || kx < X0 || kx > X1 || ky < Y0 || ky > Y1) continue;
+          if (pano[k] || Vv[k] < .22) continue;
+          bola[k] = 1; pila[tope++] = k; todos.push(k);
+        }
+      }
+      let sx2 = 0, sy2 = 0; for (const j of todos) { sx2 += j % w; sy2 += Math.floor(j / w); bola[j] = 0; }
+      const u = sx2 / todos.length, v = sy2 / todos.length;
+      const [px, py] = aMesa(u, v, R);
+      const prof = profundidad(px, py, R), radio = f * R / prof;
+      const razon = todos.length / (Math.PI * radio * radio), propia = a / todos.length;
+      if (razon < .3 || razon > 2.6) continue;
+      const tolB = 0.025;
+      if (px < R - tolB || px > W - R + tolB || py < R - tolB || py > L - R + tolB) continue;
+      cands[nombres[cl]].push({ u, v, x: px, y: py, razon, propia, puntaje: Math.abs(Math.log(razon)) - propia * .5 });
+    }
+    const bolas = {}, faltan = [];
+    for (const nm of ["blanca", "amarilla", "roja"]) {
+      const c = cands[nm].sort((a, b) => a.puntaje - b.puntaje)[0];
+      if (c) bolas[nm] = { x: Math.min(W - R, Math.max(R, c.x)), y: Math.min(L - R, Math.max(R, c.y)), u: c.u, v: c.v };
+      else faltan.push(nm);
+    }
+    // radio aproximado de la bola en la foto (para dibujarla en la revisión)
+    for (const nm in bolas) { const b = bolas[nm]; b.r = f * R / profundidad(b.x, b.y, R); }
+    // 9. Verificación con los diamantes: están sobre la baranda, cada 1/8 del largo y 1/4 del ancho.
+    //    Se buscan puntitos pequeños de color fuerte o blancos fuera del paño, se proyectan a la altura de la
+    //    baranda (se prueba entre 2 y 8 cm) y se mira qué tanto caen sobre su diamante. Eso mide el error real.
+    // Se prueban por separado los puntos de color y los blancos (cada mesa tiene sus diamantes).
+    const rDiam = f * R / profundidad(W / 2, L / 2, 0) * .6;
+    const tipos = [i => !pano[i] && Ss[i] > .5 && Vv[i] > .45 && difTono(Hh[i], tono) > 40, i => !pano[i] && Ss[i] < .2 && Vv[i] > .8];
+    let diamantes = null;
+    for (const esPunto of tipos) {
+      const puntos = [], visto2 = new Uint8Array(n);
+      for (let y = Math.max(0, ymin - 80); y < Math.min(h, ymax + 80); y++) for (let x = 0; x < w; x++) {
+        const i0 = y * w + x; if (visto2[i0] || !esPunto(i0)) continue;
+        let tope = 0, a = 0, sx3 = 0, sy3 = 0; pila[tope++] = i0; visto2[i0] = 1;
+        while (tope) { const j = pila[--tope]; a++; sx3 += j % w; sy3 += Math.floor(j / w);
+          for (const k of [j - 1, j + 1, j - w, j + w]) if (k >= 0 && k < n && !visto2[k] && esPunto(k)) { visto2[k] = 1; pila[tope++] = k; } }
+        if (a >= 2 && a <= Math.max(12, Math.PI * rDiam * rDiam * 4)) puntos.push([sx3 / a, sy3 / a]);
+      }
+      for (let z = .02; z <= .081; z += .005) {
+        const res = [];
+        for (const p of puntos) {
+          const [x, y] = aMesa(p[0], p[1], z);
+          const fueraX = x < 0 ? -x : x - W, fueraY = y < 0 ? -y : y - L;
+          if (fueraX > .03 && fueraX < .3 && y > -.05 && y < L + .05) res.push(Math.abs(y / (L / 8) - Math.round(y / (L / 8))) * L / 8);
+          else if (fueraY > .03 && fueraY < .3 && x > -.05 && x < W + .05) res.push(Math.abs(x / (W / 4) - Math.round(x / (W / 4))) * W / 4);
+        }
+        const buenos = res.filter(e => e < .012).sort((a, b) => a - b);
+        if (buenos.length < 4 || buenos.length < res.length * .4) continue;   // muchos puntos sueltos: no son diamantes
+        const med = buenos[buenos.length >> 1];
+        if (!diamantes || buenos.length > diamantes.n || (buenos.length === diamantes.n && med < diamantes.error)) diamantes = { n: buenos.length, de: res.length, error: med, alto: z };
+      }
+      if (diamantes) break;
+    }
+    return { ok: true, diamantes, esquinas: quadMesa, bolas, faltan, f, focalEstimada, H, aMesa, rectas, cands, tono, camara: C, rect };
+  }
+  return { leer, aplicar, homografia };
+})();
+
+// ----- Foto de la mesa: se toma (o se escoge) una foto, se leen las bolas y se revisan antes de usarlas -----
+const entradaFoto = document.getElementById("entradaFoto"), btnFoto = document.getElementById("btnFoto");
+const panelRev = document.getElementById("revision"), lienzoRev = document.getElementById("fotoRev"), textoRev = document.getElementById("textoRev");
+const btnUsarFoto = document.getElementById("btnUsarFoto"), btnGirarFoto = document.getElementById("btnGirarFoto");
+let lectura = null, fotoRev = null, girada = false, leyendoFoto = false;
+const MAX_LADO = 1400;   // la foto se reduce a este tamaño para leerla rápido (alcanza para ver las bolas del fondo)
+
+btnFoto.addEventListener("click", () => { if (!leyendoFoto) entradaFoto.click(); });
+document.getElementById("btnOtraFoto").addEventListener("click", () => { if (!leyendoFoto) entradaFoto.click(); });
+document.getElementById("btnCancelarFoto").addEventListener("click", cerrarRevision);
+function cerrarRevision() {
+  panelRev.hidden = true; lectura = null;
+  if (fotoRev && fotoRev.close) fotoRev.close();
+  fotoRev = null;
+  lienzoRev.width = 1; lienzoRev.height = 1;   // se borra la foto también del lienzo de revisión
+  btnFoto.focus();
+}
+
+async function cargarImagen(archivo) {
+  // createImageBitmap ya endereza la foto según como se tomó; si no existe, se usa una imagen normal
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(archivo, { imageOrientation: "from-image" }); } catch (e) { /* se intenta de la otra forma */ }
+  }
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = new Image(); img.src = url; await img.decode(); return img;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+
+entradaFoto.addEventListener("change", async () => {
+  const archivo = entradaFoto.files && entradaFoto.files[0];
+  entradaFoto.value = "";   // así se puede escoger otra vez la misma foto
+  if (!archivo || leyendoFoto) return;
+  leyendoFoto = true; btnFoto.disabled = true;
+  panelRev.hidden = false; girada = false; lectura = null;
+  textoRev.textContent = "Leyendo la foto…"; btnUsarFoto.disabled = true; btnGirarFoto.disabled = true;
+  lienzoRev.width = 10; lienzoRev.height = 10;
+  try {
+    if (fotoRev && fotoRev.close) fotoRev.close();
+    fotoRev = await cargarImagen(archivo);
+    const fw = fotoRev.width || fotoRev.naturalWidth, fh = fotoRev.height || fotoRev.naturalHeight;
+    const k = Math.min(1, MAX_LADO / Math.max(fw, fh)), w = Math.round(fw * k), h = Math.round(fh * k);
+    lienzoRev.width = w; lienzoRev.height = h;
+    const c = lienzoRev.getContext("2d", { willReadFrequently: true });
+    c.drawImage(fotoRev, 0, 0, w, h);
+    await new Promise(r => setTimeout(r, 30));   // deja que se pinte el mensaje antes del cálculo
+    lectura = Vision.leer(c.getImageData(0, 0, w, h), W, L, R);
+    pintarRevision();
+  } catch (e) {
+    lectura = null;
+    textoRev.textContent = "No pude abrir la foto (" + e.message + "). Intenta con otra.";
+  } finally {
+    leyendoFoto = false; btnFoto.disabled = false;
+  }
+});
+
+function posicionesLeidas() {
+  const res = {};
+  for (const nm in lectura.bolas) { const b = lectura.bolas[nm]; res[nm] = girada ? { x: W - b.x, y: L - b.y } : { x: b.x, y: b.y }; }
+  return res;
+}
+
+function pintarRevision() {
+  const c = lienzoRev.getContext("2d"), w = lienzoRev.width, h = lienzoRev.height;
+  c.drawImage(fotoRev, 0, 0, w, h);
+  if (!lectura || !lectura.ok) {
+    textoRev.textContent = (lectura && lectura.error) || "No pude leer la foto.";
+    btnUsarFoto.disabled = true; btnGirarFoto.disabled = true;
+    return;
+  }
+  const g = Math.max(2, w / 350);   // grosor de las líneas según el tamaño de la foto
+  // borde del paño (las esquinas pueden quedar por fuera de la foto)
+  const q = lectura.esquinas;
+  c.lineWidth = g; c.strokeStyle = "#ff3df2"; c.beginPath(); c.moveTo(q[0][0], q[0][1]);
+  for (let i = 1; i <= 4; i++) c.lineTo(q[i % 4][0], q[i % 4][1]);
+  c.stroke();
+  // el lado que quedará abajo en la app, más grueso y con su nombre
+  const [a, b] = girada ? [q[2], q[3]] : [q[0], q[1]];
+  c.lineWidth = g * 3; c.strokeStyle = "#7fe0a0"; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  let mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  mx = Math.max(w * .12, Math.min(w * .88, mx)); my = Math.max(h * .05, Math.min(h * .95, my));
+  c.font = `700 ${Math.round(g * 9)}px -apple-system, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+  const tw = c.measureText("Abajo en la app").width + g * 8;
+  c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(mx - tw / 2, my - g * 8, tw, g * 16);
+  c.fillStyle = "#7fe0a0"; c.fillText("Abajo en la app", mx, my);
+  // bolas encontradas: un aro del color con que la app reconoció cada bola,
+  // para comprobar de un vistazo que no confundió ningún color
+  const COLOR_ARO = { blanca: "#ffffff", amarilla: "#ffc81e", roja: "#ff2a2a" };
+  for (const nm in lectura.bolas) {
+    const bb = lectura.bolas[nm], radio = bb.r * 1.6 + g * 2;
+    // borde oscuro por dentro y por fuera para que el aro se vea sobre el paño y sobre la baranda
+    c.strokeStyle = "rgba(0,0,0,.85)"; c.lineWidth = g * 4.2; c.beginPath(); c.arc(bb.u, bb.v, radio, 0, 7); c.stroke();
+    c.strokeStyle = COLOR_ARO[nm]; c.lineWidth = g * 2.4; c.beginPath(); c.arc(bb.u, bb.v, radio, 0, 7); c.stroke();
+  }
+  // texto: qué encontró, qué faltó y qué tan confiable es
+  const partes = [];
+  const enc = ["blanca", "amarilla", "roja"].filter(nm => lectura.bolas[nm]);
+  if (!enc.length) {
+    textoRev.textContent = "Vi el paño pero no encontré ninguna bola. Intenta con otra foto, con más luz y con la mesa completa.";
+    btnUsarFoto.disabled = true; btnGirarFoto.disabled = true;
+    return;
+  }
+  partes.push(enc.length === 3 ? "Encontré las tres bolas. Cada una tiene un aro de su color: revisa que coincida con la bola." : "Encontré: " + (enc.join(", ") || "ninguna bola") + ".");
+  if (lectura.faltan.length) partes.push("No encontré la " + lectura.faltan.join(" ni la ") + ": se queda donde estaba en la app.");
+  if (lectura.diamantes) partes.push(`Verificado con ${lectura.diamantes.n} diamantes: error de unos ${Math.max(1, Math.round(lectura.diamantes.error * 1000))} mm.`);
+  else partes.push("No pude verificarlo con los diamantes; revisa que las bolas queden bien en la mesa.");
+  if (lectura.focalEstimada) partes.push("La foto está muy de frente o muy de lado: la posición puede ser menos precisa.");
+  partes.push("La franja verde es el lado que quedará abajo. Si no es el que quieres, toca Girar 180°.");
+  textoRev.textContent = partes.join(" ");
+  btnUsarFoto.disabled = !enc.length; btnGirarFoto.disabled = false;
+}
+
+btnGirarFoto.addEventListener("click", () => { girada = !girada; pintarRevision(); });
+btnUsarFoto.addEventListener("click", () => {
+  if (!lectura || !lectura.ok) return;
+  const pos = posicionesLeidas();
+  for (const nm in pos) estado.bolas[nm] = pos[nm];
+  for (const nm in pos) ubicar(nm, estado.bolas[nm]);   // por si dos quedaron montadas
+  soluciones = []; elegida = 0; progreso = 1;
+  guardar(); cerrarRevision(); dibujar();
+  btnCalc.click();   // calcula de una vez con la posición de la foto
+});
 
 // Funciona sin señal: guarda la app en el teléfono
 if ("serviceWorker" in navigator && location.protocol === "https:") {

@@ -76,6 +76,7 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .formula{font:700 14px var(--letra-num);display:inline-flex;gap:0;border-radius:6px;overflow:hidden;align-self:flex-start}
 .formula span{padding:5px 9px}
 .formula .f1{background:#f4f4f2;color:#111}.formula .f2{background:#111;color:#fff}.formula .f3{background:var(--acento);color:var(--acento-tinta)}
+.nota-sis{color:var(--suave);font-size:13px}
 .datos{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0}
 .datos dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--suave);padding-top:2px}
 .datos dd{margin:0;min-width:0}
@@ -398,7 +399,8 @@ function sistemaClasico(sol) {
   const dS = desdeK(c.y + c.dir.y * t);
   if (dS < 0.5 || dS > 8) return null;
   const S = Math.round(10 + 5 * dS), A = Math.round(desdeK(b1.y) * 10), LL = S - A;
-  return { S, A, LL, real: Math.round(desdeK(b3.y) * 10) };
+  // ky: banda corta desde la que se cuenta; salida: punto de la banda larga de donde "sale" la línea
+  return { S, A, LL, real: Math.round(desdeK(b3.y) * 10), ky, salida: { lado: b3.lado, x: xs, y: c.y + c.dir.y * t } };
 }
 
 // Robustez: prueba el tiro con pequeños errores de puntería (±0,3° y ±0,6°), de efecto (±½ efecto)
@@ -513,6 +515,10 @@ function buscar() {
 }
 function octavos(sol) { return Math.max(1, Math.min(8, Math.round(sol.r.rec.contacto.frac * 8))); }
 
+// Número de un punto de banda larga en la escala del sistema clásico: 10 por diamante, contado desde la corta de referencia
+function puntoSistema(sis, y) { return Math.round(Math.abs(sis.ky - y) / DL * 10); }
+const COLOR_SALIDA = "#f28cc0";
+
 // ===================== Textos de la ficha =====================
 function nivel(sol) { return sol.rob >= 0.6 ? ["facil", "Fácil"] : sol.rob >= 0.35 ? ["media", "Media"] : ["dificil", "Difícil"]; }
 function textoTome(f) {
@@ -599,14 +605,14 @@ function pintarResultados() {
   const titulo = s.fam.previa
     ? `${s.fam.nombre}: banda, luego la ${NOMBRES[s.b1]} y a buscar la ${NOMBRES[s.b2]}`
     : `${s.fam.nombre}: toca la ${NOMBRES[s.b1]} y busca la ${NOMBRES[s.b2]}`;
-  const lista = s.r.rec.bandas.map(b =>
-    `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, diamante <span class="num">${fmt(b.d)}</span>${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
   const sis = s.sistema;
+  const lista = s.r.rec.bandas.map(b =>
+    `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, ${sis && LADOS[b.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, b.y)}</span> del sistema` : `diamante <span class="num">${fmt(b.d)}</span>`}${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
   const formula = sis
     ? `<span class="f1">S − A = LL</span><span class="f2">${sis.S} − ${sis.A} = ${sis.LL}</span><span class="f3">${efCorto}</span>`
     : `<span class="f1">Mira ${fmt(s.mira.d)}</span><span class="f2">${textoTome(c.frac)}</span><span class="f3">${efCorto}</span>`;
   const filaSistema = sis
-    ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.</dd>`
+    ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.<br><span class="nota-sis">En la mesa, las bandas largas van numeradas de 10 en 10 desde la ${sis.ky ? "corta de arriba" : "corta de abajo"}. La salida (en rosado) tiene su propia escala: 10 más 5 por cada diamante.</span></dd>`
     : "";
   caja.innerHTML = `
     ${notaSalida}
@@ -615,7 +621,7 @@ function pintarResultados() {
       <h2>${titulo}</h2>
       <div class="formula" aria-label="Resumen">${formula}</div>
       <dl class="datos">
-        <dt>Apunta</dt><dd>Línea de tiro al diamante <span class="num">${fmt(s.mira.d)}</span> de la banda ${LADOS[s.mira.lado].nombre} (línea punteada azul).</dd>
+        <dt>Apunta</dt><dd>Línea de tiro al ${sis && LADOS[s.mira.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, s.mira.y)}</span>` : `diamante <span class="num">${fmt(s.mira.d)}</span>`} de la banda ${LADOS[s.mira.lado].nombre} (línea punteada azul).</dd>
         <dt>Tome</dt><dd>${textoTome(c.frac)} de la ${NOMBRES[s.b1]}, por su lado <b>${c.lado}</b>.</dd>
         <dt>Efecto</dt><dd class="efecto">${svgEfecto(ef, alt.y)}<span>${textoEfecto(ef, favor)}<br>Altura: ${alt.nombre}</span></dd>
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
@@ -743,14 +749,23 @@ function dibujar() {
   for (let i = 0; i <= 4; i++) { rombo(X(i * DS), Y(0) + dd); rombo(X(i * DS), Y(L) - dd); }
   const sol = soluciones[elegida];
   // etiquetas del tiro elegido (se calculan antes para no pintar debajo los números pequeños)
+  // Con sistema, las bandas largas se rotulan en su escala (10 por diamante desde la corta de referencia)
+  // y se marca la salida; sin sistema, en diamantes contados desde abajo y desde la izquierda.
+  const sis = sol && sol.sistema;
+  const texto = (lado, x, y, d) => sis && LADOS[lado].tipo === "L" ? String(puntoSistema(sis, y)) : fmt(d);
   const etiquetas = sol ? acomodarEtiquetas([
-    ...sol.r.rec.bandas.map((b, i) => ({ lado: b.lado, x: b.x, y: b.y, texto: fmt(b.d), color: i === 0 ? "#f0b43c" : i === 1 ? "#ffffff" : "#8fd0ff" })),
-    { lado: sol.mira.lado, x: sol.mira.x, y: sol.mira.y, texto: fmt(sol.mira.d), color: "#7fe0a0" }
+    ...sol.r.rec.bandas.map((b, i) => ({ lado: b.lado, x: b.x, y: b.y, texto: texto(b.lado, b.x, b.y, b.d), color: i === 0 ? "#f0b43c" : i === 1 ? "#ffffff" : "#8fd0ff" })),
+    { lado: sol.mira.lado, x: sol.mira.x, y: sol.mira.y, texto: texto(sol.mira.lado, sol.mira.x, sol.mira.y, sol.mira.d), color: "#7fe0a0" },
+    ...(sis ? [{ lado: sis.salida.lado, x: sis.salida.x, y: sis.salida.y, texto: String(sis.S), color: COLOR_SALIDA }] : [])
   ]) : [];
   const tapado = (x, y) => etiquetas.some(e => Math.abs(x - e.cx) < e.w / 2 + 6 && Math.abs(y - e.cy) < e.h / 2 + 6);
   // números de diamante pequeños en la baranda izquierda e inferior (se omiten donde hay una etiqueta)
   ctx.fillStyle = "rgba(233,236,238,.55)"; ctx.font = `600 ${Math.max(9, esc * 0.032)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  for (let i = 1; i < 8; i++) { const x = X(0) - dd, y = Y(i * DL) - tam - 7; if (!tapado(x, y)) ctx.fillText(String(i), x, y); }
+  for (let i = 1; i < 8; i++) {
+    const x = X(0) - dd, y = Y(i * DL) - tam - 7;
+    const n = sis ? Math.round(Math.abs(sis.ky - i * DL) / DL) * 10 : i;   // con sistema: 10, 20… desde la corta de referencia
+    if (!tapado(x, y)) ctx.fillText(String(n), x, y);
+  }
   for (let i = 1; i < 4; i++) { const x = X(i * DS) + tam + 8, y = Y(0) + dd; if (!tapado(x, y)) ctx.fillText(String(i), x, y); }
 
   const mia = estado.mia;
@@ -759,6 +774,11 @@ function dibujar() {
     // línea de mira prolongada hasta la banda
     ctx.strokeStyle = "rgba(120,170,255,.9)"; ctx.lineWidth = 2; ctx.setLineDash([2, 4]);
     ctx.beginPath(); ctx.moveTo(X(taco.x), Y(taco.y)); ctx.lineTo(X(sol.mira.x), Y(sol.mira.y)); ctx.stroke(); ctx.setLineDash([]);
+    // línea de salida del sistema: de la salida en la banda larga al punto de choque
+    if (sis) {
+      ctx.strokeStyle = COLOR_SALIDA; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(X(sis.salida.x), Y(sis.salida.y)); ctx.lineTo(X(c.x), Y(c.y)); ctx.stroke(); ctx.setLineDash([]);
+    }
     // bola 1 después del choque
     const pasoCont = (() => { let total = 0, hasta = 0; for (let i = 1; i < rec.puntos.length; i++) { const l = Math.hypot(rec.puntos[i][0] - rec.puntos[i - 1][0], rec.puntos[i][1] - rec.puntos[i - 1][1]); total += l; if (rec.puntos[i][0] === c.x && rec.puntos[i][1] === c.y) hasta = total; } return hasta / total; })();
     if (progreso >= pasoCont) {

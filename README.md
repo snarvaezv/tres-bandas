@@ -6,7 +6,7 @@ App web (PWA) para saber cómo jugar una carambola a tres bandas. Ubicas las tre
 - qué tipo de jugada es (clásico larga–corta–larga, cajón o cabaña, Plus, renversé, tiki, banda previa…),
 - qué tome hacer de la primera bola, en octavos, y por qué lado,
 - qué efecto usar (0 a 4, a favor o contrario, y altura del taco),
-- en las jugadas clásicas, la cuenta del sistema: Salida − Ataque = Llegada,
+- en las jugadas clásicas, la cuenta del sistema: Salida − Ataque = Llegada; en esas jugadas la mesa numera las bandas largas de 10 en 10 desde la banda corta de referencia y marca la salida en rosado,
 - con qué fuerza,
 - en qué diamante pega en cada banda,
 - y qué tanto margen de error tiene el tiro (fácil, media, difícil).

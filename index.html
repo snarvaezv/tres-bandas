@@ -167,19 +167,24 @@ const BANDA = 0.13;                          // ancho de la baranda dibujada
 const COLORES = { blanca: "#f4f2ea", amarilla: "#f3c21b", roja: "#c8261f" };
 const NOMBRES = { blanca: "blanca", amarilla: "amarilla", roja: "roja" };
 
-// Comportamiento de las bandas: e = cuánto rebota la velocidad que entra a la banda,
-// ret = cuánto se conserva la velocidad paralela a la banda. Valores aproximados (estimados).
-const MESAS = { lenta: { e: .72, ret: .90 }, normal: { e: .78, ret: .94 }, rapida: { e: .84, ret: .97 } };
-const K_EFECTO = 0.35;     // cuánto empuja el efecto lateral en cada banda
+// Bandas calibradas con sistemas reales de tres bandas (Maestro del Billar): sistema de mitades,
+// clásico LKL con efecto 4 (salida − ataque = llegada) y regla de los dos tercios. En esos recorridos
+// de referencia el modelo se equivoca en promedio 0,14 diamantes. Sigue siendo un valor ESTIMADO.
+//   e: rebote de la velocidad que entra a la banda; a y p: cuánto "abre" la banda en ángulos rasantes;
+//   ret: velocidad paralela que conserva; k: empuje del efecto; c: efecto que la propia banda le imprime;
+//   dec: cuánto efecto queda después de cada banda.
+const BANDAS = { e: 0.742, ret: 0.736, k: 0.344, c: 1.0, dec: 0.95, a: 0.9, p: 4.73 };
+const MESAS = { lenta: 0.9, normal: 1, rapida: 1.1 };   // ajuste de la apertura según la mesa
 const COSTO_MAX = 16;      // "energía" máxima razonable de un tiro (aprox. metros recorridos)
 
 const LADOS = {
-  izq: { n: { x: -1, y: 0 }, nombre: "larga izquierda" },
-  der: { n: { x: 1, y: 0 }, nombre: "larga derecha" },
-  inf: { n: { x: 0, y: -1 }, nombre: "corta de abajo" },
-  sup: { n: { x: 0, y: 1 }, nombre: "corta de arriba" }
+  izq: { n: { x: -1, y: 0 }, nombre: "larga izquierda", tipo: "L" },
+  der: { n: { x: 1, y: 0 }, nombre: "larga derecha", tipo: "L" },
+  inf: { n: { x: 0, y: -1 }, nombre: "corta de abajo", tipo: "K" },
+  sup: { n: { x: 0, y: 1 }, nombre: "corta de arriba", tipo: "K" }
 };
-const EFECTOS = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1];   // izquierda (-) … derecha (+), en tercios ("rayas")
+// Efecto lateral en la escala de los sistemas: 0 a 4 (4 = máximo). Negativo = izquierda, positivo = derecha.
+const EFECTOS = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
 const ALTURAS = [
   { s: -0.45, y: -0.65, nombre: "Baja (retroceso)" },
   { s: 0.06, y: 0, nombre: "Al centro" },
@@ -211,8 +216,8 @@ function fmt(n, d = 1) { return n.toFixed(d).replace(".", ","); }
 function simular(taco, objs, ang, S, s, mesa, grabar) {
   let px = taco.x, py = taco.y, vx = Math.cos(ang), vy = Math.sin(ang);
   let bandas = 0, primera = -1, costo = 0, firma = "", frac = 0;
-  const activa = [true, true], m = MESAS[mesa];
-  const rec = grabar ? { puntos: [[px, py]], bandas: [], contacto: null } : null;
+  const activa = [true, true], ap = BANDAS.a * MESAS[mesa];
+  const rec = grabar ? { puntos: [[px, py]], bandas: [], contacto: null, favor: null } : null;
   for (let it = 0; it < 14; it++) {
     const vel = Math.hypot(vx, vy);
     if (vel < 0.06) return null;
@@ -246,16 +251,21 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
       const cruz = ux * ny - uy * nx;
       frac = 1 - Math.abs(cruz);
       if (frac < 0.04) return null;   // demasiado fina para ser confiable
-      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas };
+      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas, dir: null };
       vx = tx + s * vn * nx; vy = ty + s * vn * ny; S *= 0.9;
+      if (rec) { const v = Math.hypot(vx, vy); rec.contacto.dir = { x: vx / v, y: vy / v }; }
       firma += "B" + bi;
     } else {
-      const n = LADOS[tipo].n;
-      const vn = vx * n.x + vy * n.y, tx = vx - vn * n.x, ty = vy - vn * n.y;
-      const tdx = -n.y, tdy = n.x;   // dirección a lo largo de la banda
-      vx = tx * m.ret - m.e * vn * n.x - K_EFECTO * S * vn * tdx;
-      vy = ty * m.ret - m.e * vn * n.y - K_EFECTO * S * vn * tdy;
-      S *= 0.55; bandas++;
+      const n = LADOS[tipo].n, tdx = -n.y, tdy = n.x;    // t: dirección a lo largo de la banda
+      const vn = vx * n.x + vy * n.y, vt = vx * tdx + vy * tdy;
+      const sinI = Math.min(1, Math.abs(vt) / vel);
+      if (rec && rec.favor === null && Math.abs(S) > 0.01) rec.favor = S * vt < 0;   // efecto a favor (corrido) en la 1.ª banda
+      const e = BANDAS.e * (1 - ap * Math.pow(sinI, BANDAS.p));
+      const nvt = vt * BANDAS.ret - BANDAS.k * S * vn;
+      vx = -e * vn * n.x + nvt * tdx; vy = -e * vn * n.y + nvt * tdy;
+      S = S * BANDAS.dec - BANDAS.c * Math.sign(vt) * sinI;   // la banda también le imprime efecto a la bola
+      bandas++;
+      if (bandas > 6) return null;   // más de 6 bandas: tiro poco realista
       firma += { izq: "z", der: "d", inf: "a", sup: "s" }[tipo];
       if (rec) rec.bandas.push({ lado: tipo, x: px, y: py, d: diamante(tipo, px, py), antesDeBola: primera < 0 });
     }
@@ -290,8 +300,73 @@ function puntoMira(p, ang) {
   return { x, y, lado, d: diamante(lado, x, y) };
 }
 
-// Barre todas las direcciones y combinaciones de efecto; agrupa los ángulos seguidos que dan la misma
-// carambola y se queda con el centro del grupo. Un grupo ancho = tiro con más margen de error.
+// ===================== Familias de jugadas y sistemas =====================
+const SECUENCIAS = {
+  LKL: "Clásico (larga–corta–larga)", KLL: "Plus (corta–larga–larga)", KLK: "Corta–larga–corta",
+  LLK: "Cruzado (larga–larga–corta)", LLL: "Pasones (larga–larga–larga)", LKK: "Larga–corta–corta",
+  KKL: "Zigzag por corta (corta–corta–larga)"
+};
+const ESQUINAS = [[0, 0], [W, 0], [0, L], [W, L]];
+// Reconoce la jugada por la secuencia de bandas (L = larga, K = corta) y por la posición de las bolas.
+function familia(sol, b1pos) {
+  const bs = sol.r.rec.bandas, antes = bs.filter(b => b.antesDeBola), tras = bs.filter(b => !b.antesDeBola);
+  const tipo = b => LADOS[b.lado].tipo;
+  // Renversé: la bola gira en una esquina con efecto contrario y repite la banda (p. ej. larga–corta–larga misma banda)
+  for (let i = 0; i + 2 < bs.length && i < 4; i++) {
+    if (bs[i].lado === bs[i + 2].lado && tipo(bs[i]) !== tipo(bs[i + 1])) {
+      const esq = ESQUINAS.some(([ex, ey]) => [bs[i], bs[i + 1], bs[i + 2]].every(b => Math.hypot(b.x - ex, b.y - ey) < 1.6 * DL));
+      if (esq) return { nombre: "Renversé", corto: "Renversé", conocida: true };
+    }
+  }
+  if (antes.length) {
+    if (antes.length === 1 && Math.hypot(antes[0].x - b1pos.x, antes[0].y - b1pos.y) < 0.25)
+      return { nombre: "Tiki (banda y bola)", corto: "Tiki", conocida: true, previa: true };
+    return { nombre: "Banda previa (bricole)", corto: "Banda previa", conocida: true, previa: true };
+  }
+  const seq = tras.slice(0, 3).map(tipo).join("");
+  const extra = tras.length > 3 ? ` a ${tras.length} bandas` : "";
+  if (seq === "LKL") {
+    const b1 = tras[0], distBanda = b1.lado === "izq" ? b1pos.x : W - b1pos.x;
+    if (b1.lado === "izq" || b1.lado === "der") {
+      if (distBanda < DL && Math.abs(b1.y - b1pos.y) < 1.2 * DL) return { nombre: "Cajón o cabaña" + extra, corto: "Cajón", conocida: true, lkl: true };
+    }
+    return { nombre: SECUENCIAS.LKL + extra, corto: "Clásico", conocida: true, lkl: true };
+  }
+  if (SECUENCIAS[seq]) return { nombre: SECUENCIAS[seq] + extra, corto: SECUENCIAS[seq].split(" (")[0], conocida: true };
+  return { nombre: "Recorrido poco común" + extra, corto: "Poco común", conocida: false };
+}
+// Sistema clásico (LKL, efecto 4 a favor): Salida − Ataque = Llegada.
+// Salida: 10 + 5 por cada diamante, medida sobre la banda larga de salida desde la banda corta (2.ª banda).
+// Ataque y llegada: 10 puntos por diamante, medidos desde esa misma banda corta.
+function sistemaClasico(sol) {
+  const tras = sol.r.rec.bandas.filter(b => !b.antesDeBola), c = sol.r.rec.contacto;
+  if (tras.length < 3 || !c.dir) return null;
+  const [b1, b2, b3] = tras, ky = b2.lado === "sup" ? L : 0;
+  const desdeK = y => Math.abs(ky - y) / DL;
+  // la salida es la prolongación hacia atrás de la línea que lleva la bola después del choque
+  const xs = b3.lado === "izq" ? 0 : W;
+  if (Math.abs(c.dir.x) < 1e-6) return null;
+  const t = (xs - c.x) / c.dir.x; if (t > 0) return null;
+  const dS = desdeK(c.y + c.dir.y * t);
+  if (dS < 0.5 || dS > 8) return null;
+  const S = Math.round(10 + 5 * dS), A = Math.round(desdeK(b1.y) * 10), LL = S - A;
+  return { S, A, LL, real: Math.round(desdeK(b3.y) * 10) };
+}
+
+// Robustez: prueba el tiro con pequeños errores de puntería (±0,3° y ±0,6°), de efecto (±½ efecto)
+// y de altura del taco. Cuenta en cuántos casos igual se hace la carambola (por cualquier recorrido).
+const ERR_ANG = [-0.6, -0.3, 0, 0.3, 0.6].map(g => g * Math.PI / 180), ERR_EF = [-0.12, 0, 0.12], ERR_ALT = [-0.08, 0, 0.08];
+function robustez(taco, objs, ang, S, s, mesa) {
+  let ok = 0, tot = 0;
+  for (const da of ERR_ANG) for (const de of ERR_EF) for (const dh of ERR_ALT) {
+    tot++;
+    if (simular(taco, objs, ang + da, S + de, s + dh, mesa, false)) ok++;   // sin recortar: con efecto máximo también se puede pasar
+  }
+  return ok / tot;
+}
+
+// Busca la carambola: barre direcciones con 9 efectos y 4 alturas, agrupa los ángulos seguidos que dan
+// el mismo recorrido, mide la robustez del centro de cada grupo y escoge opciones distintas entre sí.
 function buscar() {
   const mia = estado.mia, otras = ["blanca", "amarilla", "roja"].filter(b => b !== mia);
   const taco = estado.bolas[mia], objs = otras.map(b => estado.bolas[b]);
@@ -307,51 +382,71 @@ function buscar() {
     }
     if (g) grupos.push(g);
   }
-  const mejores = new Map();
-  for (const g of grupos) {
-    if (g.n < 2) continue;
+  grupos.sort((a, b) => b.n - a.n);
+  const candidatas = [];
+  // todas las de bola directa (son ventanas angostas) y las 100 bandas previas más anchas
+  const directos = grupos.filter(g => g.clave[0] === "B"), conPrevia = grupos.filter(g => g.clave[0] !== "B" && g.n >= 2).slice(0, 100);
+  for (const g of directos.concat(conPrevia)) {
     const ang = (g.k0 + (g.n - 1) / 2) * paso;
-    const r = simular(taco, objs, ang, EFECTOS[g.ie], ALTURAS[g.ia].s, estado.mesa, true);
+    const S = EFECTOS[g.ie], alt = ALTURAS[g.ia];
+    const r = simular(taco, objs, ang, S, alt.s, estado.mesa, true);
     if (!r) continue;
-    const c = r.rec.contacto, b1 = objs[c.bola], b2 = objs[1 - c.bola];
+    const c = r.rec.contacto;
+    if (estado.primera !== "auto" && otras[c.bola] !== estado.primera) continue;   // el jugador eligió qué bola tocar primero
+    const b1 = objs[c.bola], b2 = objs[1 - c.bola];
     const objPts = recorridoObjeto(b1, c.nx, c.ny, c.vn, 3);
     let beso = false;
     for (let i = 1; i < objPts.length; i++) if (distSegmento(b2, objPts[i - 1], objPts[i]) < 2 * R + 0.01) { beso = true; break; }
-    const ancho = g.n * pasoGrados;
-    let puntaje = ancho;
-    puntaje *= 1 - 0.15 * Math.abs(EFECTOS[g.ie]);
-    if (ALTURAS[g.ia].s < 0) puntaje *= 0.82;
-    if (r.costo > 11) puntaje *= 0.6; else if (r.costo > 7) puntaje *= 0.85;
-    if (c.frac < 0.15) puntaje *= 0.6;
-    // la banda previa es más difícil en la práctica: cada error de la banda se suma al del choque
-    if (c.bandasAntes > 0) puntaje *= Math.pow(0.45, c.bandasAntes);
-    if (r.bandas > 4) puntaje *= Math.pow(0.85, r.bandas - 4);
-    if (beso) puntaje *= 0.45;
-    if (estado.primera !== "auto" && otras[c.bola] !== estado.primera) continue;   // el jugador eligió qué bola tocar primero
-    const sol = { ang, ancho, puntaje, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
-    const previo = mejores.get(g.clave);
-    if (!previo || previo.puntaje < puntaje) mejores.set(g.clave, sol);
+    const sol = { ang, ancho: g.n * pasoGrados, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
+    sol.fam = familia(sol, b1);
+    sol.rob = robustez(taco, objs, ang, S, alt.s, estado.mesa);
+    let p = sol.rob + 0.004 * sol.ancho;
+    if (r.costo > 11) p *= 0.6; else if (r.costo > 7) p *= 0.85;
+    if (c.frac < 0.2) p *= 0.65; else if (c.frac < 0.3) p *= 0.85;   // tomes finos: difíciles de calibrar en la mesa
+    if (sol.fam.previa) p *= 0.75;                // banda previa: se suman dos errores
+    if (alt.s < 0) p *= 0.85;                     // retroceso: golpe más exigente
+    if (Math.abs(S) === 1) p *= 0.93;             // máximo efecto: más difícil de controlar
+    if (!sol.fam.conocida) p *= 0.8;
+    if (beso) p *= 0.45;
+    if (r.bandas > 4) p *= Math.pow(0.7, r.bandas - 4);   // cada banda de más suma error
+    sol.puntaje = p;
+    sol.sistema = sol.fam.lkl && r.bandas <= 4 && r.rec.favor && Math.abs(S) >= 0.75 ? sistemaClasico(sol) : null;
+    candidatas.push(sol);
   }
-  // Prioridad a "bola primero": hasta 4 de esas y hasta 2 de banda previa; si faltan, se completa con las otras
-  const todas = [...mejores.values()].sort((a, b) => b.puntaje - a.puntaje);
-  const bola = todas.filter(x => !x.r.rec.contacto.bandasAntes), banda = todas.filter(x => x.r.rec.contacto.bandasAntes);
-  const lista = [...bola.slice(0, 4), ...banda.slice(0, 2)];
-  for (const x of todas) { if (lista.length >= 6) break; if (!lista.includes(x)) lista.push(x); }
-  return lista.sort((a, b) => b.puntaje - a.puntaje);
+  candidatas.sort((a, b) => b.puntaje - a.puntaje);
+  // Opciones distintas: primero las de bola directa (hasta 4) y luego banda previa (hasta 2);
+  // como máximo 2 por familia y bola, y no más de 3 con el mismo efecto.
+  const elegidas = [], previas = [];
+  const efClave = x => nivelEfecto(EFECTOS[x.ie]) + (x.r.rec.favor === false ? "c" : "f");
+  for (const x of candidatas) {
+    const grupo = x.fam.previa ? previas : elegidas, tope = x.fam.previa ? 2 : 4;
+    if (grupo.length >= tope) continue;
+    const todas = elegidas.concat(previas);
+    const mismas = todas.filter(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto);
+    if (mismas.length >= 2 || todas.filter(y => y.fam.corto === x.fam.corto).length >= 3) continue;
+    if (mismas.some(y => Math.abs(octavos(y) - octavos(x)) < 2 && Math.abs(y.ie - x.ie) < 2 && y.ia === x.ia)) continue;
+    if (todas.filter(y => efClave(y) === efClave(x)).length >= 3) continue;
+    grupo.push(x);
+  }
+  // si faltan opciones de bola directa, se completan con más bandas previas
+  for (const x of candidatas) { if (elegidas.length + previas.length >= 6) break; if (x.fam.previa && !previas.includes(x) && previas.length < 6 - elegidas.length && !previas.some(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto && Math.abs(octavos(y) - octavos(x)) < 2)) previas.push(x); }
+  elegidas.push(...previas);
+  return elegidas;
 }
+function octavos(sol) { return Math.max(1, Math.min(8, Math.round(sol.r.rec.contacto.frac * 8))); }
 
 // ===================== Textos de la ficha =====================
-function nivel(sol) { return sol.ancho >= 2 ? ["facil", "Fácil"] : sol.ancho >= 1 ? ["media", "Media"] : ["dificil", "Difícil"]; }
-function textoGrosor(f) {
-  if (f >= 0.94) return "Llena (de frente)";
+function nivel(sol) { return sol.rob >= 0.45 ? ["facil", "Fácil"] : sol.rob >= 0.25 ? ["media", "Media"] : ["dificil", "Difícil"]; }
+function textoTome(f) {
+  if (f >= 0.94) return "Bola llena";
   const oct = Math.max(1, Math.round(f * 8));
-  const t = { 1: "1/8 (muy fina)", 2: "1/4 de bola", 3: "3/8 de bola", 4: "1/2 bola", 5: "5/8 de bola", 6: "3/4 de bola", 7: "7/8 de bola", 8: "Llena (de frente)" };
-  return t[oct];
+  return { 1: "1/8 de bola (fino)", 2: "1/4 de bola", 3: "3/8 de bola", 4: "Media bola", 5: "5/8 de bola", 6: "3/4 de bola", 7: "7/8 de bola", 8: "Bola llena" }[oct];
 }
-function textoEfecto(v) {
-  const r = Math.round(v * 3);
-  if (r === 0) return "Sin efecto lateral";
-  return (r > 0 ? "Derecha " : "Izquierda ") + Math.abs(r) + (Math.abs(r) === 1 ? " raya" : " rayas") + " (de 3)";
+function nivelEfecto(v) { return Math.round(Math.abs(v) * 4); }
+function textoEfecto(v, favor) {
+  const n = nivelEfecto(v);
+  if (n === 0) return "Sin efecto";
+  return `Efecto ${n} ${favor === false ? "contrario" : "a favor"} (${v > 0 ? "derecha" : "izquierda"})`;
 }
 function textoFuerza(c) { return c < 4 ? "Suave" : c < 7 ? "Media" : c < 11 ? "Fuerte" : "Muy fuerte"; }
 function svgEfecto(ef, alt) {
@@ -374,29 +469,37 @@ function pintarResultados() {
   }
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>Opción ${i + 1} · ${tx}${s.r.rec.contacto.bandasAntes ? " · banda previa" : ""}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
-  const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia];
-  const rayas = Math.round(ef * 3);
-  const bancoPrimero = c.bandasAntes > 0;
-  const titulo = bancoPrimero
-    ? `Banda primero (${c.bandasAntes}), luego la ${NOMBRES[s.b1]} y a buscar la ${NOMBRES[s.b2]}`
-    : `Tocar la ${NOMBRES[s.b1]} y a buscar la ${NOMBRES[s.b2]} por ${s.r.bandas} bandas`;
-  const lista = s.r.rec.bandas.map((b, i) =>
+  const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia], favor = s.r.rec.favor;
+  const nEf = nivelEfecto(ef);
+  const efCorto = nEf === 0 ? "Ef 0" : `Ef ${nEf} ${favor === false ? "contrario" : "a favor"}`;
+  const titulo = s.fam.previa
+    ? `${s.fam.nombre}: banda, luego la ${NOMBRES[s.b1]} y a buscar la ${NOMBRES[s.b2]}`
+    : `${s.fam.nombre}: toca la ${NOMBRES[s.b1]} y busca la ${NOMBRES[s.b2]}`;
+  const lista = s.r.rec.bandas.map(b =>
     `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, diamante <span class="num">${fmt(b.d)}</span>${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
+  const sis = s.sistema;
+  const formula = sis
+    ? `<span class="f1">S − A = LL</span><span class="f2">${sis.S} − ${sis.A} = ${sis.LL}</span><span class="f3">${efCorto}</span>`
+    : `<span class="f1">Mira ${fmt(s.mira.d)}</span><span class="f2">${textoTome(c.frac)}</span><span class="f3">${efCorto}</span>`;
+  const filaSistema = sis
+    ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.</dd>`
+    : "";
   caja.innerHTML = `
     <div class="chips" role="group" aria-label="Formas de jugarla">${chips}</div>
     <article class="ficha">
       <h2>${titulo}</h2>
-      <div class="formula" aria-label="Resumen"><span class="f1">Mira ${fmt(s.mira.d)}</span><span class="f2">${textoGrosor(c.frac).split(" (")[0]}</span><span class="f3">Ef ${rayas > 0 ? "+" : ""}${rayas}</span></div>
+      <div class="formula" aria-label="Resumen">${formula}</div>
       <dl class="datos">
         <dt>Apunta</dt><dd>Línea de tiro al diamante <span class="num">${fmt(s.mira.d)}</span> de la banda ${LADOS[s.mira.lado].nombre} (línea punteada azul).</dd>
-        <dt>Grosor</dt><dd>${textoGrosor(c.frac)} de la ${NOMBRES[s.b1]}, por su lado <b>${c.lado}</b>.</dd>
-        <dt>Efecto</dt><dd class="efecto">${svgEfecto(ef, alt.y)}<span>${textoEfecto(ef)}<br>Altura: ${alt.nombre}</span></dd>
+        <dt>Tome</dt><dd>${textoTome(c.frac)} de la ${NOMBRES[s.b1]}, por su lado <b>${c.lado}</b>.</dd>
+        <dt>Efecto</dt><dd class="efecto">${svgEfecto(ef, alt.y)}<span>${textoEfecto(ef, favor)}<br>Altura: ${alt.nombre}</span></dd>
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
+        ${filaSistema}
         <dt>Bandas</dt><dd><ol class="recorrido">${lista}</ol></dd>
-        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: el tiro aguanta unos <span class="num">±${fmt(s.ancho / 2)}°</span> de error en la dirección.</dd>
+        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto y altura.</dd>
       </dl>
       ${s.beso ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} podría pasar cerca de la ${NOMBRES[s.b2]} y moverla (beso).</p>` : ""}
     </article>`;

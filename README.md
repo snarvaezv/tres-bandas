@@ -12,7 +12,7 @@ App web (PWA) para saber cómo jugar una carambola a tres bandas. Ubicas las tre
 - en qué diamante pega en cada banda,
 - y qué tanto margen de error tiene el tiro (fácil, media, difícil).
 
-Da hasta 6 opciones distintas entre sí: primero las de bola directa y al final hasta 2 de banda previa.
+Da hasta 6 opciones distintas entre sí (como máximo 2 de banda previa), siempre ordenadas de la más fácil a la más difícil. El orden y la etiqueta fácil/media/difícil salen del mismo puntaje.
 
 Las bolas se pueden ubicar arrastrándolas o con el botón **Foto**: tomas (o escoges) una foto de la mesa y la app encuentra las bolas sola.
 

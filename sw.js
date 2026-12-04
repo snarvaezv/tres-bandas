@@ -12,11 +12,12 @@
 // v11: salida (roja primero), tiros jalando y escala de fuerza corregida.
 // v12: en la revisión de la foto cada bola lleva un aro de su color.
 // v13: barra "Cómo pegarle" pegada a la mesa; la foto se borra de la memoria al cerrar la revisión.
+// v18: opciones siempre de la más fácil a la más difícil; el nivel sale del mismo puntaje.
 // v17: sistema de mitades (salida ÷ 2 → esquina) en la ficha y en la mesa, con su escala en morado.
 // v16: castiga la bola 1 pegada a la banda y revisa el beso de la bola 1 con mi bola.
 // v15: con sistema, las bandas largas se numeran de 10 en 10 desde la corta de referencia y se marca la salida.
 // v14: bandas calibradas con los sistemas, jugadas con nombre (clásico, cajón, renversé…), sistema S − A = LL y margen que cuenta errores de efecto.
-const CACHE = "tres-bandas-v17";
+const CACHE = "tres-bandas-v18";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png", "icono.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tres-bandas-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

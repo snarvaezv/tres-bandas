@@ -540,17 +540,22 @@ function buscar() {
     const sol = { ang, ancho: g.n * pasoGrados, beso, besoTaco, pegada, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     sol.fam = familia(sol, b1);
     sol.rob = robustez(taco, objs, ang, S, alt.s, estado.mesa);
+    // Puntaje de facilidad: parte del margen de error y baja por cada cosa que hace el tiro más exigente.
+    // Con él se ordenan las opciones y se decide si son fáciles, medias o difíciles.
     let p = sol.rob + 0.004 * sol.ancho;
-    if (r.costo > costoDe(VEL_FUERZA[2])) p *= 0.6; else if (r.costo > costoDe(VEL_FUERZA[1])) p *= 0.85;
-    if (c.frac < 0.2) p *= 0.65; else if (c.frac < 0.3) p *= 0.85;   // tomes finos: difíciles de calibrar en la mesa
-    if (sol.fam.previa) p *= 0.75;                // banda previa: se suman dos errores
-    if (alt.s < 0) p *= 1 + 0.35 * alt.s;         // jalar es más exigente, más entre más abajo
-    if (Math.abs(S) === 1) p *= 0.93;             // máximo efecto: más difícil de controlar
-    if (!sol.fam.conocida) p *= 0.8;
-    if (beso) p *= 0.45;
-    if (besoTaco) p *= 0.3;
-    if (pegada) p *= 0.45;                       // la bola 1 se devuelve contra mi bola: tiro muy riesgoso
-    if (r.bandas > 4) p *= Math.pow(0.7, r.bandas - 4);   // cada banda de más suma error
+    const motivos = [];
+    const baja = (f, motivo) => { p *= f; motivos.push(motivo); };
+    if (r.costo > costoDe(VEL_FUERZA[2])) baja(0.6, "mucha fuerza"); else if (r.costo > costoDe(VEL_FUERZA[1])) baja(0.85, "fuerza");
+    if (c.frac < 0.2) baja(0.65, "tome muy fino"); else if (c.frac < 0.3) baja(0.85, "tome fino");   // difíciles de calibrar en la mesa
+    if (sol.fam.previa) baja(0.75, "banda previa");                 // se suman dos errores
+    if (alt.s < 0) baja(1 + 0.35 * alt.s, "jalando");               // más exigente entre más abajo
+    if (Math.abs(S) === 1) baja(0.93, "efecto máximo");
+    if (!sol.fam.conocida) baja(0.8, "recorrido poco común");
+    if (beso) baja(0.45, "riesgo de beso con la " + NOMBRES[otras[1 - c.bola]]);
+    if (besoTaco) baja(0.3, "la " + NOMBRES[otras[c.bola]] + " se devuelve contra tu bola");
+    if (pegada) baja(0.45, "la " + NOMBRES[otras[c.bola]] + " está pegada a la banda");
+    if (r.bandas > 4) baja(Math.pow(0.7, r.bandas - 4), `${r.bandas} bandas`);   // cada banda de más suma error
+    sol.motivos = motivos;
     sol.puntaje = p;
     sol.sistema = sol.fam.lkl && r.bandas <= 4 && r.rec.favor && Math.abs(S) >= 0.75 ? sistemaClasico(sol) : null;
     if (!sol.sistema && sol.fam.lkl && r.bandas <= 4 && nivelEfecto(S) <= 1) sol.sistema = sistemaMitades(sol);
@@ -600,7 +605,8 @@ function buscar() {
     const mejorJalada = candidatas.find(x => jalada(x) && !x.fam.previa) || candidatas.find(jalada);
     if (mejorJalada) meter(mejorJalada);
   }
-  return elegidas;
+  // Siempre de la más fácil a la más difícil
+  return elegidas.sort((a, b) => b.puntaje - a.puntaje);
 }
 function octavos(sol) { return Math.max(1, Math.min(8, Math.round(sol.r.rec.contacto.frac * 8))); }
 
@@ -616,7 +622,8 @@ function textoLlegadaMitades(v) {
 }
 
 // ===================== Textos de la ficha =====================
-function nivel(sol) { return sol.rob >= 0.6 ? ["facil", "Fácil"] : sol.rob >= 0.35 ? ["media", "Media"] : ["dificil", "Difícil"]; }
+// Nivel según el mismo puntaje con que se ordenan las opciones
+function nivel(sol) { return sol.puntaje >= 0.5 ? ["facil", "Fácil"] : sol.puntaje >= 0.3 ? ["media", "Media"] : ["dificil", "Difícil"]; }
 function textoTome(f) {
   if (f >= 0.94) return "Bola llena";
   const oct = Math.max(1, Math.round(f * 8));
@@ -736,7 +743,7 @@ function pintarResultados() {
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
         ${filaSistema}
         <dt>Bandas</dt><dd><ol class="recorrido">${lista}</ol></dd>
-        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto y altura.</dd>
+        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto y altura${s.motivos.length ? `; lo hace más difícil: ${s.motivos.join(", ")}` : ""}.</dd>
       </dl>
       ${s.pegada ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} está pegada a la banda; tu bola la toca casi al mismo tiempo que la banda y el choque es poco confiable.</p>` : ""}
       ${s.besoTaco ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} rebota y puede cruzarse con tu bola (beso).</p>` : ""}

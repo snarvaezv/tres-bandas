@@ -55,7 +55,6 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .btn-icono{flex:0 0 auto;width:46px;height:46px;border-radius:12px;border:1px solid var(--linea);background:var(--panel);color:var(--tinta);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .btn-icono[aria-expanded="true"]{background:var(--tinta);color:var(--fondo);border-color:var(--tinta)}
 .btn-icono:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
-.candado{width:46px}
 .candado[aria-checked="true"]{background:var(--acento);color:var(--acento-tinta);border-color:var(--acento)}
 .config{background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .config .seg{background:var(--fondo)}
@@ -76,20 +75,19 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .formula{font:700 14px var(--letra-num);display:inline-flex;flex-wrap:wrap;gap:0;border-radius:6px;overflow:hidden;align-self:flex-start}
 .formula span{padding:5px 9px;white-space:nowrap}
 .formula .f1{background:#f4f4f2;color:#111}.formula .f2{background:#111;color:#fff}.formula .f3{background:var(--acento);color:var(--acento-tinta)}
-.nota-sis{color:var(--suave);font-size:13px}
 .formula .f-mit{background:#b9a2ff;color:#1a1035}
 .formula .f-esq{padding-left:0}
+.nota-sis{color:var(--suave);font-size:13px}
 .datos{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0}
 .datos dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--suave);padding-top:2px}
 .datos dd{margin:0;min-width:0}
 .efecto{display:flex;align-items:center;gap:12px}
+.efecto svg{flex:0 0 auto}
 /* Barra "Cómo pegarle": queda pegada a la mesa para no tener que bajar hasta la ficha */
 .golpe{display:flex;align-items:center;justify-content:space-around;gap:8px;width:100%;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:8px 12px;text-align:left;color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
-.golpe[hidden]{display:none}
 .golpe svg{flex:0 0 auto}
 .golpe .ver{color:var(--suave);align-self:flex-end}
 .golpe:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
-.efecto svg{flex:0 0 auto}
 .recorrido{margin:0;padding-left:20px}
 .recorrido li{margin:2px 0}
 .num{font-family:var(--letra-num);font-variant-numeric:tabular-nums;font-weight:700}
@@ -212,8 +210,6 @@ const BANDAS = { e: 0.742, ret: 0.736, k: 0.344, c: 1.0, dec: 0.95, a: 0.9, p: 4
 const MESAS = { lenta: 0.9, normal: 1, rapida: 1.1 };   // ajuste de la apertura según la mesa
 // "Costo" de un tiro = metros que la bola rodaría a la velocidad de salida para gastar la misma energía.
 // Con el freno del paño (FRENO, m/s², estimado) eso da la velocidad con que hay que salir: v = √(2·FRENO·costo).
-// Antes el tope era 16 (una salida suave) y la app descartaba tiros normales de fuerza media o fuerte,
-// por ejemplo la salida clásica.
 const FRENO = 0.1;
 const VEL_FUERZA = [2, 3.5, 5, 7];   // m/s: hasta aquí es suave, media, fuerte y muy fuerte (estimados)
 const costoDe = v => v * v / (2 * FRENO);
@@ -239,18 +235,18 @@ const ALTURAS = [
 
 // ===================== Estado =====================
 const CLAVE = "billar3b-v1";
-const EJEMPLO = { blanca: { x: 1.13, y: 0.60 }, amarilla: { x: 1.06, y: 0.33 }, roja: { x: 0.60, y: 0.64 } };
-let estado = { bolas: JSON.parse(JSON.stringify(EJEMPLO)), mia: "blanca", mesa: "normal", bloqueo: false, primera: "auto" };
+const INICIAL = { blanca: { x: 1.13, y: 0.60 }, amarilla: { x: 1.06, y: 0.33 }, roja: { x: 0.60, y: 0.64 } };
+let estado = { bolas: JSON.parse(JSON.stringify(INICIAL)), mia: "blanca", mesa: "normal", bloqueo: false, primera: "auto" };
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || "null");
-  // solo se usa lo guardado si está completo y es válido; si no, se queda el ejemplo
+  // solo se usa lo guardado si está completo y es válido; si no, se queda la posición inicial
   const num = v => typeof v === "number" && isFinite(v);
   if (g && g.bolas && ["blanca", "amarilla", "roja"].every(b => g.bolas[b] && num(g.bolas[b].x) && num(g.bolas[b].y))) estado.bolas = g.bolas;
   if (g && ["blanca", "amarilla", "roja"].includes(g.mia)) estado.mia = g.mia;
   if (g && MESAS[g.mesa]) estado.mesa = g.mesa;
   if (g && typeof g.bloqueo === "boolean") estado.bloqueo = g.bloqueo;
   if (g && ["auto", "blanca", "amarilla", "roja"].includes(g.primera)) estado.primera = g.primera;
-} catch (e) { /* sin memoria guardada: se usa el ejemplo */ }
+} catch (e) { /* sin memoria guardada: se usa la posición inicial */ }
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify({ bolas: estado.bolas, mia: estado.mia, mesa: estado.mesa, bloqueo: estado.bloqueo, primera: estado.primera })); }
   catch (e) { mostrarAviso("No se pudo guardar la posición en este teléfono. La app sigue funcionando, pero al cerrarla se perderá."); }
@@ -511,7 +507,7 @@ function buscar() {
     }
     if (g) propios.push(g);
     // la vuelta es un círculo: si el último grupo termina en 360° y el primero empieza en 0° con el mismo
-    // recorrido, son el mismo tiro y se unen (antes salía partido en dos y parecía más difícil)
+    // recorrido, son el mismo tiro y se unen
     if (propios.length > 1) {
       const pri = propios[0], ult = propios[propios.length - 1];
       if (pri.k0 === 0 && ult.k0 + ult.n === N && pri.clave === ult.clave) { ult.n += pri.n; propios.shift(); }
@@ -528,7 +524,7 @@ function buscar() {
     const r = simular(taco, objs, ang, S, alt.s, estado.mesa, true);
     if (!r) continue;
     const c = r.rec.contacto;
-    if (estado.primera !== "auto" && otras[c.bola] !== estado.primera) continue;   // el jugador eligió qué bola tocar primero
+    if (primera !== "auto" && otras[c.bola] !== primera) continue;   // el jugador eligió qué bola tocar primero (o es la salida)
     const b1 = objs[c.bola], b2 = objs[1 - c.bola];
     const objPts = recorridoObjeto(b1, c.nx, c.ny, c.vn, 3);
     let beso = false;
@@ -562,9 +558,8 @@ function buscar() {
     candidatas.push(sol);
   }
   candidatas.sort((a, b) => b.puntaje - a.puntaje);
-  buscar.candidatas = candidatas;   // para revisar el cálculo en las pruebas
-  // Opciones distintas: primero las de bola directa (hasta 4) y luego banda previa (hasta 2);
-  // como máximo 2 por familia y bola, y no más de 3 con el mismo efecto.
+  // Opciones distintas entre sí: hasta 4 de bola directa y hasta 2 de banda previa; como máximo 2 por familia
+  // y bola, 3 por familia y 3 con el mismo efecto.
   const elegidas = [], previas = [];
   const efClave = x => nivelEfecto(EFECTOS[x.ie]) + (x.r.rec.favor === false ? "c" : "f");
   for (const x of candidatas) {
@@ -581,16 +576,15 @@ function buscar() {
   for (const x of candidatas) { if (elegidas.length + previas.length >= 6) break; if (x.fam.previa && !previas.includes(x) && previas.length < 6 - elegidas.length && !previas.some(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto && Math.abs(octavos(y) - octavos(x)) < 2)) previas.push(x); }
   elegidas.push(...previas);
   // Opciones que siempre deben estar si existen: una de mitades (si es razonable) y una jalando.
-  // Entran al final de las directas; si ya hay 6, sale la última directa que no esté protegida.
+  // Si ya hay 6, sale la directa más difícil que no esté protegida (las de banda previa se conservan).
   const protegidas = [];
+  const peor = lista => lista.reduce((a, b) => (b.puntaje < a.puntaje ? b : a), lista[0]);
   const meter = x => {
     if (elegidas.length >= 6) {
-      const libre = y => !protegidas.includes(y);
-      const sale = elegidas.filter(y => !y.fam.previa && libre(y)).pop() || elegidas.filter(libre).pop();
-      elegidas.splice(elegidas.indexOf(sale), 1);
+      const libres = elegidas.filter(y => !protegidas.includes(y)), directas = libres.filter(y => !y.fam.previa);
+      elegidas.splice(elegidas.indexOf(peor(directas.length ? directas : libres)), 1);
     }
-    elegidas.splice(x.fam.previa ? elegidas.length : elegidas.filter(y => !y.fam.previa).length, 0, x);
-    protegidas.push(x);
+    elegidas.push(x); protegidas.push(x);
   };
   const esMitades = x => x.sistema && x.sistema.tipo === "mitades";
   const mejorDirecta = elegidas.find(y => !y.fam.previa);
@@ -635,13 +629,14 @@ function textoEfecto(v, favor) {
   if (n === 0) return "Sin efecto";
   return `Efecto ${n} ${favor === false ? "contrario" : "a favor"} (${v > 0 ? "derecha" : "izquierda"})`;
 }
-function textoFuerza(c) { const i = VEL_FUERZA.findIndex(v => c <= costoDe(v)); return ["Suave", "Media", "Fuerte", "Muy fuerte"][i < 0 ? 3 : i]; }
+// Fuerza: 0 suave, 1 media, 2 fuerte, 3 muy fuerte, según la velocidad de salida que pide el tiro
+function nivelFuerza(costo) { const i = VEL_FUERZA.findIndex(v => costo <= costoDe(v)); return i < 0 ? 3 : i; }
+function textoFuerza(costo) { return ["Suave", "Media", "Fuerte", "Muy fuerte"][nivelFuerza(costo)]; }
 // Bola vista de frente con el punto donde pega el taco. Se pinta del color de mi bola.
-const COLOR_BOLA = { blanca: "#f4f2ea", amarilla: "#f3c63a", roja: "#d8342c" };
 function svgEfecto(ef, alt, tam = 52) {
   const cx = 26 + ef * 13, cy = 26 - alt * 13, linea = "rgba(0,0,0,.2)";
   return `<svg width="${tam}" height="${tam}" viewBox="0 0 52 52" aria-hidden="true">
-    <circle cx="26" cy="26" r="23" fill="${COLOR_BOLA[estado.mia]}" stroke="#8a8f93" stroke-width="1.5"/>
+    <circle cx="26" cy="26" r="23" fill="${COLORES[estado.mia]}" stroke="#8a8f93" stroke-width="1.5"/>
     <circle cx="26" cy="26" r="15" fill="none" stroke="${linea}" stroke-width="1"/>
     <circle cx="26" cy="26" r="7.5" fill="none" stroke="${linea}" stroke-width="1"/>
     <line x1="3" y1="26" x2="49" y2="26" stroke="${linea}"/><line x1="26" y1="3" x2="26" y2="49" stroke="${linea}"/>
@@ -653,14 +648,14 @@ function svgEfecto(ef, alt, tam = 52) {
 function svgGrosor(frac, lado, b1) {
   const r = 18, sep = 2 * r * (1 - frac) * (lado === "derecha" ? 1 : -1);
   return `<svg width="104" height="52" viewBox="0 0 110 52" aria-hidden="true">
-    <circle cx="55" cy="26" r="${r}" fill="${COLOR_BOLA[b1]}" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
-    <circle cx="${55 + sep}" cy="26" r="${r}" fill="${COLOR_BOLA[estado.mia]}" fill-opacity=".55" stroke="var(--tinta)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <circle cx="55" cy="26" r="${r}" fill="${COLORES[b1]}" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
+    <circle cx="${55 + sep}" cy="26" r="${r}" fill="${COLORES[estado.mia]}" fill-opacity=".55" stroke="var(--tinta)" stroke-width="1.6" stroke-dasharray="4 3"/>
     <line x1="${55 + sep}" y1="4" x2="${55 + sep}" y2="48" stroke="var(--tinta)" stroke-width="1" opacity=".5"/>
   </svg>`;
 }
 // Fuerza: cuatro barras de menor a mayor, se llenan hasta la fuerza del tiro
 function svgFuerza(costo) {
-  const i = VEL_FUERZA.findIndex(v => costo <= costoDe(v)), n = (i < 0 ? 3 : i) + 1;
+  const n = nivelFuerza(costo) + 1;
   let barras = "";
   for (let k = 0; k < 4; k++) {
     const h = 12 + k * 10;
@@ -690,8 +685,9 @@ barraGolpe.addEventListener("click", () => {
 function pintarResultados() {
   const caja = document.getElementById("resultados");
   if (!soluciones.length) {
-    caja.innerHTML = estado.primera !== "auto"
-      ? `<div class="vacio">No encontré una carambola de tres bandas razonable tocando primero la ${NOMBRES[estado.primera]}. Prueba con la otra bola o con <b>Cualquiera</b>.</div>`
+    const primera = esSalida() ? "roja" : estado.primera;
+    caja.innerHTML = primera !== "auto"
+      ? `<div class="vacio">No encontré una carambola de tres bandas razonable tocando primero la ${NOMBRES[primera]}.${esSalida() ? " En la salida el reglamento obliga a tocar primero la roja." : ` Prueba con la otra bola o con <b>Cualquiera</b>.`}</div>`
       : `<div class="vacio">No encontré una carambola de tres bandas razonable desde esta posición. Prueba con otro tipo de mesa o revisa que las bolas estén bien ubicadas.</div>`;
     pintarGolpe();
     return;
@@ -716,19 +712,22 @@ function pintarResultados() {
       : sis && LADOS[b.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, b.y)}</span> del sistema`
       : esMit && b.lado === sis.kLado ? `punto <span class="num">${puntoCorta(sis, b.x)}</span> desde la esquina` : `diamante <span class="num">${fmt(b.d)}</span>`}${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
   const corta = sis ? (sis.ky ? "corta de arriba" : "corta de abajo") : "";
-  const formula = sis && sis.tipo === "mitades"
+  const miraEnCortaMit = esMit && s.mira.lado === sis.kLado;
+  const apunta = sis && LADOS[s.mira.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, s.mira.y)}</span>`
+    : miraEnCortaMit ? `punto <span class="num">${puntoCorta(sis, s.mira.x)}</span>` : `diamante <span class="num">${fmt(s.mira.d)}</span>`;
+  const formula = esMit
     ? `<span class="f1 f-mit">Mitades</span><span class="f2">${sis.S} ÷ 2 = ${sis.mitad}</span><span class="f2 f-esq">→ esquina</span><span class="f3">${efCorto}</span>`
     : sis
     ? `<span class="f1">S − A = LL</span><span class="f2">${sis.S} − ${sis.A} = ${sis.LL}</span><span class="f3">${efCorto}</span>`
     : `<span class="f1">Mira ${fmt(s.mira.d)}</span><span class="f2">${textoTome(c.frac)}</span><span class="f3">${efCorto}</span>`;
-  const corrida = sis && sis.tipo === "mitades" ? sis.A - sis.mitad : 0;
-  const filaSistema = sis && sis.tipo === "mitades"
+  const corrida = esMit ? sis.A - sis.mitad : 0;
+  const filaSistema = esMit
     ? `<dt>Sistema</dt><dd>Mitades: sales del <span class="num">${sis.S}</span>; atacando la mitad, <span class="num">${sis.mitad}</span>, y sin efecto, la bola llega a la esquina.
        Este tiro ataca al <span class="num">${sis.A}</span>${corrida ? ` (${Math.abs(corrida)} ${corrida > 0 ? "después" : "antes"} de la mitad: la llegada se corre el doble)` : ""}${sis.E ? ` con efecto ${Math.abs(sis.E)} ${sis.E > 0 ? "a favor (medio diamante más allá)" : "contrario (medio diamante menos)"}` : ""}.
        El sistema lo manda ${textoLlegadaMitades(sis.pred)}; el recorrido calculado llega ${textoLlegadaMitades(sis.real)}.<br>
        <span class="nota-sis">Mitades se cuenta de 10 en 10 por diamante: salida y ataque desde la ${corta}, y la llegada en la corta desde la esquina de la larga de salida. Lo morado es de mitades; su salida no se cuenta como la del clásico.</span></dd>`
     : sis
-    ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.<br><span class="nota-sis">En la mesa, las bandas largas van numeradas de 10 en 10 desde la ${sis.ky ? "corta de arriba" : "corta de abajo"}. La salida (en rosado) tiene su propia escala: 10 más 5 por cada diamante.</span></dd>`
+    ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.<br><span class="nota-sis">En la mesa, las bandas largas van numeradas de 10 en 10 desde la ${corta}. La salida (en rosado) tiene su propia escala: 10 más 5 por cada diamante.</span></dd>`
     : "";
   caja.innerHTML = `
     ${notaSalida}
@@ -737,7 +736,7 @@ function pintarResultados() {
       <h2>${titulo}</h2>
       <div class="formula" aria-label="Resumen">${formula}</div>
       <dl class="datos">
-        <dt>Apunta</dt><dd>Línea de tiro al ${sis && LADOS[s.mira.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, s.mira.y)}</span>` : sis && sis.tipo === "mitades" && s.mira.lado === sis.kLado ? `punto <span class="num">${puntoCorta(sis, s.mira.x)}</span>` : `diamante <span class="num">${fmt(s.mira.d)}</span>`} de la banda ${LADOS[s.mira.lado].nombre}${sis && sis.tipo === "mitades" && s.mira.lado === sis.kLado ? ", contado desde la esquina" : ""} (línea punteada azul).</dd>
+        <dt>Apunta</dt><dd>Línea de tiro al ${apunta} de la banda ${LADOS[s.mira.lado].nombre}${miraEnCortaMit ? ", contado desde la esquina" : ""} (línea punteada azul).</dd>
         <dt>Tome</dt><dd>${textoTome(c.frac)} de la ${NOMBRES[s.b1]}, por su lado <b>${c.lado}</b>.</dd>
         <dt>Efecto</dt><dd class="efecto">${svgEfecto(ef, alt.y)}<span>${textoEfecto(ef, favor)}<br>Altura: ${alt.nombre}</span></dd>
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
@@ -913,7 +912,10 @@ function dibujar() {
       ctx.beginPath(); ctx.moveTo(X(sis.salida.x), Y(sis.salida.y)); ctx.lineTo(X(c.x), Y(c.y)); ctx.stroke(); ctx.setLineDash([]);
     }
     // bola 1 después del choque
-    const pasoCont = (() => { let total = 0, hasta = 0; for (let i = 1; i < rec.puntos.length; i++) { const l = Math.hypot(rec.puntos[i][0] - rec.puntos[i - 1][0], rec.puntos[i][1] - rec.puntos[i - 1][1]); total += l; if (rec.puntos[i][0] === c.x && rec.puntos[i][1] === c.y) hasta = total; } return hasta / total; })();
+    // fracción del recorrido en que mi bola llega al choque: desde ahí se empieza a dibujar la bola 1
+    let total = 0, hasta = 0;
+    for (let i = 1; i < rec.puntos.length; i++) { total += Math.hypot(rec.puntos[i][0] - rec.puntos[i - 1][0], rec.puntos[i][1] - rec.puntos[i - 1][1]); if (i === c.idx) hasta = total; }
+    const pasoCont = hasta / total;
     if (progreso >= pasoCont) {
       ctx.strokeStyle = sol.b1 === "roja" ? "#ff5a4e" : sol.b1 === "amarilla" ? "#ffd84a" : "#ffffff"; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
       polilinea(sol.objPts, Math.min(1, (progreso - pasoCont) / Math.max(0.01, 1 - pasoCont) * 1.4)); ctx.setLineDash([]);
@@ -954,7 +956,7 @@ function mostrarLupa(ev) {
   if (!arrastre) return;
   const dpr = window.devicePixelRatio || 1;
   if (lupa.width !== LUPA_W * dpr || lupa.height !== 170 * dpr) { lupa.width = LUPA_W * dpr; lupa.height = 170 * dpr; }
-  const marco = lienzo.parentElement.getBoundingClientRect(), rl = lienzo.getBoundingClientRect();
+  const marco = lienzo.parentElement.getBoundingClientRect();
   const b = estado.bolas[arrastre], bx = X(b.x), by = Y(b.y);       // centro de la bola en el lienzo (px css)
   // ubicación: arriba del dedo; si no cabe, al lado contrario de la mano
   const dedoX = ev.clientX - marco.left, dedoY = ev.clientY - marco.top;
@@ -1440,9 +1442,9 @@ const Vision = (() => {
       }
       if (diamantes) break;
     }
-    return { ok: true, diamantes, esquinas: quadMesa, bolas, faltan, f, focalEstimada, H, aMesa, rectas, cands, tono, camara: C, rect };
+    return { ok: true, diamantes, esquinas: quadMesa, bolas, faltan, focalEstimada };
   }
-  return { leer, aplicar, homografia };
+  return { leer };
 })();
 
 // ----- Foto de la mesa: se toma (o se escoge) una foto, se leen las bolas y se revisan antes de usarlas -----

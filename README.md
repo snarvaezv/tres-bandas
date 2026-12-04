@@ -26,7 +26,7 @@ La fuerza se estima con la velocidad de salida que necesita el tiro (suave hasta
 
 El rebote en la banda está **ajustado con los sistemas de carambola** (clásico de Salida − Ataque = Llegada con efecto 4, sistema de mitades sin efecto y la regla de 1,5). Con ese ajuste, los recorridos quedan, en promedio, a 0,14 diamantes de lo que dan los sistemas. También tiene en cuenta que la banda le imprime efecto a la bola.
 
-El margen se mide jugando cada tiro con pequeños errores de puntería (hasta 0,6°), de efecto (medio punto) y de altura del taco, y contando cuántas veces igual se hace la carambola. También castiga los tomes muy finos, el retroceso, la banda previa, el beso y las bandas de más.
+El margen se mide jugando cada tiro con pequeños errores de puntería (hasta 0,6°), de efecto (medio punto) y de altura del taco, y contando cuántas veces igual se hace la carambola. También castiga los tomes muy finos, el retroceso, la banda previa, la primera bola pegada a la banda (se toca bola y banda casi a la vez), el beso (de la bola 1 con la bola 2 o con mi bola, siguiendo las dos en el tiempo) y las bandas de más.
 
 Los valores siguen siendo **estimados**: cada mesa es distinta. Con el botón de configuración se escoge mesa lenta, normal o rápida, que abre más o menos los ángulos.
 

@@ -266,7 +266,7 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
   let px = taco.x, py = taco.y, vx = Math.cos(ang), vy = Math.sin(ang);
   let bandas = 0, primera = -1, costo = 0, firma = "", frac = 0;
   const activa = [true, true], ap = BANDAS.a * MESAS[mesa];
-  const rec = grabar ? { puntos: [[px, py]], bandas: [], contacto: null, favor: null } : null;
+  const rec = grabar ? { puntos: [[px, py]], vel: [], bandas: [], contacto: null, favor: null } : null;
   for (let it = 0; it < 14; it++) {
     const vel = Math.hypot(vx, vy);
     if (vel < 0.02) return null;
@@ -288,7 +288,7 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
     px += ux * t; py += uy * t;
     costo += t / (vel * vel);
     if (costo > COSTO_MAX) return null;
-    if (rec) rec.puntos.push([px, py]);
+    if (rec) { rec.puntos.push([px, py]); rec.vel.push(vel); }   // vel[i]: rapidez en el tramo que termina en puntos[i + 1]
     if (tipo === "bola") {
       if (primera >= 0) {
         if (bandas >= 3) return { primera, bandas, costo, firma, frac, rec };
@@ -300,7 +300,7 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
       const cruz = ux * ny - uy * nx;
       frac = 1 - Math.abs(cruz);
       if (frac < 0.04) return null;   // demasiado fina para ser confiable
-      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas, dir: null };
+      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas, dir: null, idx: rec.puntos.length - 1 };
       vx = tx + s * vn * nx; vy = ty + s * vn * ny; S *= 0.9;
       if (rec) { const v = Math.hypot(vx, vy); rec.contacto.dir = { x: vx / v, y: vy / v }; }
       firma += "B" + bi;
@@ -334,6 +334,34 @@ function recorridoObjeto(o, nx, ny, vn, largoMax) {
     if (eje === "x") ux = -ux; else uy = -uy;
   }
   return pts;
+}
+// Beso con mi bola: avanza en el tiempo las dos bolas después del choque (cada una con su rapidez)
+// y mira si se vuelven a tocar. Pasa sobre todo cuando la bola 1 está pegada o cerca de una banda:
+// rebota de inmediato y se cruza con la tacadora.
+function tramosConTiempo(pts, rapidez) {
+  const tr = []; let t = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), v = Math.max(1e-3, rapidez(i));
+    tr.push({ a: pts[i], b: pts[i + 1], t0: t, t1: t + l / v }); t += l / v;
+  }
+  return tr;
+}
+function posicionEn(tr, t) {
+  for (const s of tr) if (t <= s.t1) { const f = s.t1 > s.t0 ? (t - s.t0) / (s.t1 - s.t0) : 1; return [s.a[0] + (s.b[0] - s.a[0]) * f, s.a[1] + (s.b[1] - s.a[1]) * f]; }
+  const u = tr[tr.length - 1]; return u ? u.b : null;     // la bola 1 ya se detuvo
+}
+function besoConTaco(rec, objPts) {
+  const c = rec.contacto, taco = tramosConTiempo(rec.puntos.slice(c.idx), i => rec.vel[c.idx + i]);
+  const obj = tramosConTiempo(objPts, i => c.vn * Math.pow(0.8, i));   // la bola 1 pierde rapidez en cada banda
+  if (!taco.length || !obj.length) return false;
+  const vMax = Math.max(c.vn, ...rec.vel.slice(c.idx)), dt = 0.25 * R / vMax, fin = taco[taco.length - 1].t1;
+  let separadas = false;
+  for (let t = dt; t < fin; t += dt) {
+    const a = posicionEn(taco, t), b = posicionEn(obj, t), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (!separadas) { if (d > 2 * R + 0.01) separadas = true; else if (t * vMax > 0.15) return true; continue; }
+    if (d < 2 * R - 0.002) return true;
+  }
+  return false;
 }
 function distSegmento(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
@@ -467,7 +495,11 @@ function buscar() {
     const objPts = recorridoObjeto(b1, c.nx, c.ny, c.vn, 3);
     let beso = false;
     for (let i = 1; i < objPts.length; i++) if (distSegmento(b2, objPts[i - 1], objPts[i]) < 2 * R + 0.01) { beso = true; break; }
-    const sol = { ang, ancho: g.n * pasoGrados, beso, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
+    const besoTaco = besoConTaco(r.rec, objPts);
+    // bola 1 pegada a la banda (menos de 1 cm de luz): mi bola toca bola y banda casi a la vez, choque poco confiable
+    const luz = Math.min(b1.x - R, W - R - b1.x, b1.y - R, L - R - b1.y);
+    const pegada = luz < 0.012;
+    const sol = { ang, ancho: g.n * pasoGrados, beso, besoTaco, pegada, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     sol.fam = familia(sol, b1);
     sol.rob = robustez(taco, objs, ang, S, alt.s, estado.mesa);
     let p = sol.rob + 0.004 * sol.ancho;
@@ -478,6 +510,8 @@ function buscar() {
     if (Math.abs(S) === 1) p *= 0.93;             // máximo efecto: más difícil de controlar
     if (!sol.fam.conocida) p *= 0.8;
     if (beso) p *= 0.45;
+    if (besoTaco) p *= 0.3;
+    if (pegada) p *= 0.45;                       // la bola 1 se devuelve contra mi bola: tiro muy riesgoso
     if (r.bandas > 4) p *= Math.pow(0.7, r.bandas - 4);   // cada banda de más suma error
     sol.puntaje = p;
     sol.sistema = sol.fam.lkl && r.bandas <= 4 && r.rec.favor && Math.abs(S) >= 0.75 ? sistemaClasico(sol) : null;
@@ -629,6 +663,8 @@ function pintarResultados() {
         <dt>Bandas</dt><dd><ol class="recorrido">${lista}</ol></dd>
         <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto y altura.</dd>
       </dl>
+      ${s.pegada ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} está pegada a la banda; tu bola la toca casi al mismo tiempo que la banda y el choque es poco confiable.</p>` : ""}
+      ${s.besoTaco ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} rebota y puede cruzarse con tu bola (beso).</p>` : ""}
       ${s.beso ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} podría pasar cerca de la ${NOMBRES[s.b2]} y moverla (beso).</p>` : ""}
     </article>`;
   caja.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { elegida = +b.dataset.i; pintarResultados(); animar(); }));

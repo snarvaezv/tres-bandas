@@ -73,10 +73,12 @@ canvas{display:block;touch-action:none;max-width:100%;border-radius:18px}
 .n-facil{background:var(--ok)}.n-media{background:var(--medio)}.n-dificil{background:var(--dificil)}
 .ficha{background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .ficha h2{margin:0;font:700 17px/1.3 var(--letra);text-wrap:balance}
-.formula{font:700 14px var(--letra-num);display:inline-flex;gap:0;border-radius:6px;overflow:hidden;align-self:flex-start}
-.formula span{padding:5px 9px}
+.formula{font:700 14px var(--letra-num);display:inline-flex;flex-wrap:wrap;gap:0;border-radius:6px;overflow:hidden;align-self:flex-start}
+.formula span{padding:5px 9px;white-space:nowrap}
 .formula .f1{background:#f4f4f2;color:#111}.formula .f2{background:#111;color:#fff}.formula .f3{background:var(--acento);color:var(--acento-tinta)}
 .nota-sis{color:var(--suave);font-size:13px}
+.formula .f-mit{background:#b9a2ff;color:#1a1035}
+.formula .f-esq{padding-left:0}
 .datos{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0}
 .datos dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--suave);padding-top:2px}
 .datos dd{margin:0;min-width:0}
@@ -428,7 +430,43 @@ function sistemaClasico(sol) {
   if (dS < 0.5 || dS > 8) return null;
   const S = Math.round(10 + 5 * dS), A = Math.round(desdeK(b1.y) * 10), LL = S - A;
   // ky: banda corta desde la que se cuenta; salida: punto de la banda larga de donde "sale" la línea
-  return { S, A, LL, real: Math.round(desdeK(b3.y) * 10), ky, salida: { lado: b3.lado, x: xs, y: c.y + c.dir.y * t } };
+  return { tipo: "clasico", S, A, LL, real: Math.round(desdeK(b3.y) * 10), ky, salida: { lado: b3.lado, x: xs, y: c.y + c.dir.y * t } };
+}
+// Sistema de mitades (LKL sin efecto o con efecto 1). Escala: 10 por diamante, contado desde la banda corta de
+// referencia (la 2.ª banda), igual que el ataque del clásico; pero aquí la salida también va de 10 en 10.
+// Regla (Maestro del Billar): saliendo de S y atacando la mitad, S ÷ 2, sin efecto, la bola llega a la esquina
+// donde se juntan la larga de salida y la corta. Cada punto que se corre el ataque mueve la llegada 2 puntos,
+// y cada efecto a favor la corre medio diamante (5 puntos) más allá de la esquina.
+// La llegada se lee en la banda corta, de 10 en 10 desde esa esquina.
+function sistemaMitades(sol) {
+  const rec = sol.r.rec, tras = rec.bandas.filter(b => !b.antesDeBola), c = rec.contacto, pts = rec.puntos;
+  if (tras.length < 3 || !c.dir || Math.abs(c.dir.x) < 1e-6) return null;
+  const [b1, b2, b3] = tras;
+  if (LADOS[b2.lado].tipo !== "K") return null;
+  // todo se mide en la nariz de las bandas (borde del caucho): es la convención que mejor reproduce el sistema
+  const ky = b2.lado === "sup" ? L : 0, sg = ky ? -1 : 1, desdeK = y => Math.abs(ky - y) / DL;
+  const xs = b3.lado === "izq" ? 0 : W, xb = b1.lado === "izq" ? 0 : W;   // larga de salida (= 3.ª banda) y larga de ataque
+  const i1 = pts.findIndex(p => p[0] === b1.x && p[1] === b1.y), p0 = pts[i1 - 1], p1 = pts[i1], p2 = pts[i1 + 1];
+  if (!p0 || !p2 || p1[0] === p0[0] || p2[1] === p1[1]) return null;
+  const t = (xs - c.x) / c.dir.x; if (t > 0) return null;
+  const ySal = c.y + c.dir.y * t, dS = desdeK(ySal);
+  if (dS < 0.5 || dS > 8 || (ySal - ky) * sg < 0) return null;
+  const yAt = p0[1] + (p1[1] - p0[1]) / (p1[0] - p0[0]) * (xb - p0[0]), dA = desdeK(yAt);   // ataque: línea de llegada a la 1.ª banda
+  const E = nivelEfecto(EFECTOS[sol.ie]) * (rec.favor === false ? -1 : 1);
+  // predicción del sistema: punto "virtual" sobre la línea de la larga de salida (negativo = pasa la esquina)
+  const llegaV = 2 * dA - dS - 0.5 * E;
+  let pred;
+  if (llegaV >= 0) pred = -llegaV;                                   // no alcanza la esquina: pega antes en la larga
+  else {                                                              // pasa la esquina: se busca dónde pega en la corta
+    const vy = ky + sg * llegaV * DL;
+    const xk = xb + (xs - xb) * (ky - yAt) / (vy - yAt);
+    pred = Math.abs(xk - xs) / DS;
+  }
+  const xr = p1[0] + (p2[0] - p1[0]) * (ky - p1[1]) / (p2[1] - p1[1]);   // llegada real: línea 1.ª→2.ª banda en la nariz de la corta
+  const real = Math.abs(xr - xs) / DS;                                // diamantes de la corta, desde la esquina
+  if (real > 1.5 || Math.abs(dA - dS / 2) > 1) return null;          // solo los tiros que van a la esquina por mitades
+  return { tipo: "mitades", S: Math.round(10 * dS), A: Math.round(10 * dA), mitad: Math.round(5 * dS), E,
+    pred: Math.round(10 * pred), real: Math.round(10 * real), ky, kLado: b2.lado, xs, salida: { lado: b3.lado, x: xs, y: ySal } };
 }
 
 // Robustez: prueba el tiro con pequeños errores de puntería (±0,3° y ±0,6°), de efecto (±½ efecto)
@@ -515,9 +553,11 @@ function buscar() {
     if (r.bandas > 4) p *= Math.pow(0.7, r.bandas - 4);   // cada banda de más suma error
     sol.puntaje = p;
     sol.sistema = sol.fam.lkl && r.bandas <= 4 && r.rec.favor && Math.abs(S) >= 0.75 ? sistemaClasico(sol) : null;
+    if (!sol.sistema && sol.fam.lkl && r.bandas <= 4 && nivelEfecto(S) <= 1) sol.sistema = sistemaMitades(sol);
     candidatas.push(sol);
   }
   candidatas.sort((a, b) => b.puntaje - a.puntaje);
+  buscar.candidatas = candidatas;   // para revisar el cálculo en las pruebas
   // Opciones distintas: primero las de bola directa (hasta 4) y luego banda previa (hasta 2);
   // como máximo 2 por familia y bola, y no más de 3 con el mismo efecto.
   const elegidas = [], previas = [];
@@ -535,15 +575,30 @@ function buscar() {
   // si faltan opciones de bola directa, se completan con más bandas previas
   for (const x of candidatas) { if (elegidas.length + previas.length >= 6) break; if (x.fam.previa && !previas.includes(x) && previas.length < 6 - elegidas.length && !previas.some(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto && Math.abs(octavos(y) - octavos(x)) < 2)) previas.push(x); }
   elegidas.push(...previas);
-  // Siempre al menos una opción jalando (taco debajo del ecuador) si existe alguna.
+  // Opciones que siempre deben estar si existen: una de mitades (si es razonable) y una jalando.
+  // Entran al final de las directas; si ya hay 6, sale la última directa que no esté protegida.
+  const protegidas = [];
+  const meter = x => {
+    if (elegidas.length >= 6) {
+      const libre = y => !protegidas.includes(y);
+      const sale = elegidas.filter(y => !y.fam.previa && libre(y)).pop() || elegidas.filter(libre).pop();
+      elegidas.splice(elegidas.indexOf(sale), 1);
+    }
+    elegidas.splice(x.fam.previa ? elegidas.length : elegidas.filter(y => !y.fam.previa).length, 0, x);
+    protegidas.push(x);
+  };
+  const esMitades = x => x.sistema && x.sistema.tipo === "mitades";
+  const mejorDirecta = elegidas.find(y => !y.fam.previa);
+  const yaMit = elegidas.find(esMitades);
+  if (yaMit) protegidas.push(yaMit);
+  else {
+    const m = candidatas.find(esMitades);
+    if (m && (!mejorDirecta || m.puntaje >= 0.5 * mejorDirecta.puntaje)) meter(m);
+  }
   const jalada = x => ALTURAS[x.ia].s < 0;
   if (!elegidas.some(jalada)) {
     const mejorJalada = candidatas.find(x => jalada(x) && !x.fam.previa) || candidatas.find(jalada);
-    if (mejorJalada) {
-      const nDirectas = elegidas.length - previas.length;
-      if (elegidas.length >= 6) elegidas.splice(nDirectas > 0 ? nDirectas - 1 : elegidas.length - 1, 1);   // sale la última directa
-      elegidas.splice(mejorJalada.fam.previa ? elegidas.length : elegidas.length - previas.length, 0, mejorJalada);
-    }
+    if (mejorJalada) meter(mejorJalada);
   }
   return elegidas;
 }
@@ -551,7 +606,14 @@ function octavos(sol) { return Math.max(1, Math.min(8, Math.round(sol.r.rec.cont
 
 // Número de un punto de banda larga en la escala del sistema clásico: 10 por diamante, contado desde la corta de referencia
 function puntoSistema(sis, y) { return Math.round(Math.abs(sis.ky - y) / DL * 10); }
-const COLOR_SALIDA = "#f28cc0";
+const COLOR_SALIDA = "#f28cc0";     // salida del clásico (10 más 5 por diamante)
+const COLOR_MITADES = "#b9a2ff";    // escala propia de mitades: salida de 10 en 10 y llegada en la corta desde la esquina
+// Punto de la banda corta en la escala de mitades: 10 por diamante, contado desde la esquina de la larga de salida
+function puntoCorta(sis, x) { return Math.round(Math.abs(x - sis.xs) / DS * 10); }
+function textoLlegadaMitades(v) {
+  if (Math.abs(v) <= 2) return "justo a la esquina";
+  return v > 0 ? `a la corta, <span class="num">${v}</span> pasada la esquina` : `a la larga, <span class="num">${-v}</span> antes de la esquina`;
+}
 
 // ===================== Textos de la ficha =====================
 function nivel(sol) { return sol.rob >= 0.6 ? ["facil", "Fácil"] : sol.rob >= 0.35 ? ["media", "Media"] : ["dificil", "Difícil"]; }
@@ -630,7 +692,7 @@ function pintarResultados() {
   const notaSalida = esSalida() ? `<p class="nota"><b>Es la salida:</b> por reglamento hay que tocar primero la roja, así que solo muestro tiros por la roja.</p>` : "";
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}${ALTURAS[s.ia].s < 0 ? " · jalando" : ""}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}${s.sistema && s.sistema.tipo === "mitades" ? " · mitades" : ""}${ALTURAS[s.ia].s < 0 ? " · jalando" : ""}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
   const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia], favor = s.r.rec.favor;
@@ -640,12 +702,25 @@ function pintarResultados() {
     ? `${s.fam.nombre}: banda, luego la ${NOMBRES[s.b1]} y a buscar la ${NOMBRES[s.b2]}`
     : `${s.fam.nombre}: toca la ${NOMBRES[s.b1]} y busca la ${NOMBRES[s.b2]}`;
   const sis = s.sistema;
-  const lista = s.r.rec.bandas.map(b =>
-    `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, ${sis && LADOS[b.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, b.y)}</span> del sistema` : `diamante <span class="num">${fmt(b.d)}</span>`}${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
-  const formula = sis
+  const iPrim = s.r.rec.bandas.findIndex(b => !b.antesDeBola), esMit = sis && sis.tipo === "mitades";
+  const lista = s.r.rec.bandas.map((b, i) =>
+    `<li>${LADOS[b.lado].nombre[0].toUpperCase() + LADOS[b.lado].nombre.slice(1)}, ${esMit && i === iPrim ? `punto <span class="num">${sis.A}</span> del sistema`
+      : esMit && i === iPrim + 1 ? `punto <span class="num">${sis.real}</span> desde la esquina`
+      : sis && LADOS[b.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, b.y)}</span> del sistema`
+      : esMit && b.lado === sis.kLado ? `punto <span class="num">${puntoCorta(sis, b.x)}</span> desde la esquina` : `diamante <span class="num">${fmt(b.d)}</span>`}${b.antesDeBola ? " (antes de la bola)" : ""}</li>`).join("");
+  const corta = sis ? (sis.ky ? "corta de arriba" : "corta de abajo") : "";
+  const formula = sis && sis.tipo === "mitades"
+    ? `<span class="f1 f-mit">Mitades</span><span class="f2">${sis.S} ÷ 2 = ${sis.mitad}</span><span class="f2 f-esq">→ esquina</span><span class="f3">${efCorto}</span>`
+    : sis
     ? `<span class="f1">S − A = LL</span><span class="f2">${sis.S} − ${sis.A} = ${sis.LL}</span><span class="f3">${efCorto}</span>`
     : `<span class="f1">Mira ${fmt(s.mira.d)}</span><span class="f2">${textoTome(c.frac)}</span><span class="f3">${efCorto}</span>`;
-  const filaSistema = sis
+  const corrida = sis && sis.tipo === "mitades" ? sis.A - sis.mitad : 0;
+  const filaSistema = sis && sis.tipo === "mitades"
+    ? `<dt>Sistema</dt><dd>Mitades: sales del <span class="num">${sis.S}</span>; atacando la mitad, <span class="num">${sis.mitad}</span>, y sin efecto, la bola llega a la esquina.
+       Este tiro ataca al <span class="num">${sis.A}</span>${corrida ? ` (${Math.abs(corrida)} ${corrida > 0 ? "después" : "antes"} de la mitad: la llegada se corre el doble)` : ""}${sis.E ? ` con efecto ${Math.abs(sis.E)} ${sis.E > 0 ? "a favor (medio diamante más allá)" : "contrario (medio diamante menos)"}` : ""}.
+       El sistema lo manda ${textoLlegadaMitades(sis.pred)}; el recorrido calculado llega ${textoLlegadaMitades(sis.real)}.<br>
+       <span class="nota-sis">Mitades se cuenta de 10 en 10 por diamante: salida y ataque desde la ${corta}, y la llegada en la corta desde la esquina de la larga de salida. Lo morado es de mitades; su salida no se cuenta como la del clásico.</span></dd>`
+    : sis
     ? `<dt>Sistema</dt><dd>Clásico con efecto 4: salida <span class="num">${sis.S}</span> − ataque <span class="num">${sis.A}</span> = llegada <span class="num">${sis.LL}</span> en tercera banda (10 puntos por diamante, desde la banda corta). El recorrido calculado llega a <span class="num">${sis.real}</span>.<br><span class="nota-sis">En la mesa, las bandas largas van numeradas de 10 en 10 desde la ${sis.ky ? "corta de arriba" : "corta de abajo"}. La salida (en rosado) tiene su propia escala: 10 más 5 por cada diamante.</span></dd>`
     : "";
   caja.innerHTML = `
@@ -655,7 +730,7 @@ function pintarResultados() {
       <h2>${titulo}</h2>
       <div class="formula" aria-label="Resumen">${formula}</div>
       <dl class="datos">
-        <dt>Apunta</dt><dd>Línea de tiro al ${sis && LADOS[s.mira.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, s.mira.y)}</span>` : `diamante <span class="num">${fmt(s.mira.d)}</span>`} de la banda ${LADOS[s.mira.lado].nombre} (línea punteada azul).</dd>
+        <dt>Apunta</dt><dd>Línea de tiro al ${sis && LADOS[s.mira.lado].tipo === "L" ? `punto <span class="num">${puntoSistema(sis, s.mira.y)}</span>` : sis && sis.tipo === "mitades" && s.mira.lado === sis.kLado ? `punto <span class="num">${puntoCorta(sis, s.mira.x)}</span>` : `diamante <span class="num">${fmt(s.mira.d)}</span>`} de la banda ${LADOS[s.mira.lado].nombre}${sis && sis.tipo === "mitades" && s.mira.lado === sis.kLado ? ", contado desde la esquina" : ""} (línea punteada azul).</dd>
         <dt>Tome</dt><dd>${textoTome(c.frac)} de la ${NOMBRES[s.b1]}, por su lado <b>${c.lado}</b>.</dd>
         <dt>Efecto</dt><dd class="efecto">${svgEfecto(ef, alt.y)}<span>${textoEfecto(ef, favor)}<br>Altura: ${alt.nombre}</span></dd>
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
@@ -788,11 +863,17 @@ function dibujar() {
   // Con sistema, las bandas largas se rotulan en su escala (10 por diamante desde la corta de referencia)
   // y se marca la salida; sin sistema, en diamantes contados desde abajo y desde la izquierda.
   const sis = sol && sol.sistema;
-  const texto = (lado, x, y, d) => sis && LADOS[lado].tipo === "L" ? String(puntoSistema(sis, y)) : fmt(d);
+  // Con mitades, además, la corta de llegada se rotula desde la esquina y la salida y la llegada van en morado.
+  const mit = sis && sis.tipo === "mitades";
+  const enCortaMit = lado => mit && lado === sis.kLado;
+  const texto = (lado, x, y, d) => sis && LADOS[lado].tipo === "L" ? String(puntoSistema(sis, y)) : enCortaMit(lado) ? String(puntoCorta(sis, x)) : fmt(d);
+  const primeraTras = sol ? sol.r.rec.bandas.findIndex(b => !b.antesDeBola) : -1;
+  const textoBanda = (b, i) => mit && i === primeraTras ? String(sis.A) : mit && i === primeraTras + 1 ? String(sis.real) : texto(b.lado, b.x, b.y, b.d);
+  const colorBanda = (b, i) => enCortaMit(b.lado) && !b.antesDeBola ? COLOR_MITADES : i === 0 ? "#f0b43c" : i === 1 ? "#ffffff" : "#8fd0ff";
   const etiquetas = sol ? acomodarEtiquetas([
-    ...sol.r.rec.bandas.map((b, i) => ({ lado: b.lado, x: b.x, y: b.y, texto: texto(b.lado, b.x, b.y, b.d), color: i === 0 ? "#f0b43c" : i === 1 ? "#ffffff" : "#8fd0ff" })),
+    ...sol.r.rec.bandas.map((b, i) => ({ lado: b.lado, x: b.x, y: b.y, texto: textoBanda(b, i), color: colorBanda(b, i) })),
     { lado: sol.mira.lado, x: sol.mira.x, y: sol.mira.y, texto: texto(sol.mira.lado, sol.mira.x, sol.mira.y, sol.mira.d), color: "#7fe0a0" },
-    ...(sis ? [{ lado: sis.salida.lado, x: sis.salida.x, y: sis.salida.y, texto: String(sis.S), color: COLOR_SALIDA }] : [])
+    ...(sis ? [{ lado: sis.salida.lado, x: sis.salida.x, y: sis.salida.y, texto: String(sis.S), color: mit ? COLOR_MITADES : COLOR_SALIDA }] : [])
   ]) : [];
   const tapado = (x, y) => etiquetas.some(e => Math.abs(x - e.cx) < e.w / 2 + 6 && Math.abs(y - e.cy) < e.h / 2 + 6);
   // números de diamante pequeños en la baranda izquierda e inferior (se omiten donde hay una etiqueta)
@@ -802,7 +883,16 @@ function dibujar() {
     const n = sis ? Math.round(Math.abs(sis.ky - i * DL) / DL) * 10 : i;   // con sistema: 10, 20… desde la corta de referencia
     if (!tapado(x, y)) ctx.fillText(String(n), x, y);
   }
-  for (let i = 1; i < 4; i++) { const x = X(i * DS) + tam + 8, y = Y(0) + dd; if (!tapado(x, y)) ctx.fillText(String(i), x, y); }
+  // banda corta: diamantes desde la izquierda; con mitades, la corta de llegada va de 10 en 10 desde la esquina
+  for (let i = 1; i < 4; i++) {
+    const x = X(i * DS) + tam + 8, y = Y(0) + dd;
+    const n = mit && sis.kLado === "inf" ? Math.round(Math.abs(i * DS - sis.xs) / DS) * 10 : i;
+    if (!tapado(x, y)) ctx.fillText(String(n), x, y);
+  }
+  if (mit && sis.kLado === "sup") for (let i = 1; i < 4; i++) {
+    const x = X(i * DS) + tam + 8, y = Y(L) - dd;
+    if (!tapado(x, y)) ctx.fillText(String(Math.round(Math.abs(i * DS - sis.xs) / DS) * 10), x, y);
+  }
 
   const mia = estado.mia;
   if (sol) {
@@ -812,7 +902,7 @@ function dibujar() {
     ctx.beginPath(); ctx.moveTo(X(taco.x), Y(taco.y)); ctx.lineTo(X(sol.mira.x), Y(sol.mira.y)); ctx.stroke(); ctx.setLineDash([]);
     // línea de salida del sistema: de la salida en la banda larga al punto de choque
     if (sis) {
-      ctx.strokeStyle = COLOR_SALIDA; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = sis.tipo === "mitades" ? COLOR_MITADES : COLOR_SALIDA; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(X(sis.salida.x), Y(sis.salida.y)); ctx.lineTo(X(c.x), Y(c.y)); ctx.stroke(); ctx.setLineDash([]);
     }
     // bola 1 después del choque

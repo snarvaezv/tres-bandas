@@ -7,6 +7,7 @@ App web (PWA) para saber cómo jugar una carambola a tres bandas. Ubicas las tre
 - qué tome hacer de la primera bola, en octavos, y por qué lado,
 - qué efecto usar (0 a 4, a favor o contrario, y altura del taco),
 - en las jugadas clásicas, la cuenta del sistema: Salida − Ataque = Llegada; en esas jugadas la mesa numera las bandas largas de 10 en 10 desde la banda corta de referencia y marca la salida en rosado,
+- en las larga–corta–larga sin efecto o con efecto 1 que van a la esquina, el sistema de mitades: saliendo de S, atacar la mitad (S ÷ 2) lleva la bola a la esquina; cada punto que se corre el ataque mueve la llegada el doble y cada efecto medio diamante. Su escala va en morado: salida y ataque de 10 en 10 desde la corta de referencia, y la llegada en la corta, de 10 en 10 desde la esquina,
 - con qué fuerza,
 - en qué diamante pega en cada banda,
 - y qué tanto margen de error tiene el tiro (fácil, media, difícil).
@@ -25,6 +26,8 @@ Si las bolas están en la posición de salida, solo muestra tiros que tocan prim
 La fuerza se estima con la velocidad de salida que necesita el tiro (suave hasta 2 m/s, media hasta 3,5, fuerte hasta 5, muy fuerte hasta 7), con un freno del paño **estimado**.
 
 El rebote en la banda está **ajustado con los sistemas de carambola** (clásico de Salida − Ataque = Llegada con efecto 4, sistema de mitades sin efecto y la regla de 1,5). Con ese ajuste, los recorridos quedan, en promedio, a 0,14 diamantes de lo que dan los sistemas. También tiene en cuenta que la banda le imprime efecto a la bola.
+
+Para comparar el sistema con el recorrido, las dos cuentas se miden en la nariz de las bandas (el borde del caucho): con esa convención el sistema de mitades queda, en promedio, a 0,2 diamantes del recorrido calculado, y el clásico a 1,5 puntos.
 
 El margen se mide jugando cada tiro con pequeños errores de puntería (hasta 0,6°), de efecto (medio punto) y de altura del taco, y contando cuántas veces igual se hace la carambola. También castiga los tomes muy finos, el retroceso, la banda previa, la primera bola pegada a la banda (se toca bola y banda casi a la vez), el beso (de la bola 1 con la bola 2 o con mi bola, siguiendo las dos en el tiempo) y las bandas de más.
 

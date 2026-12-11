@@ -209,12 +209,12 @@ const NOMBRES = { blanca: "blanca", amarilla: "amarilla", roja: "roja" };
 //   dec: cuánto efecto queda después de cada banda.
 const BANDAS = { e: 0.742, ret: 0.736, k: 0.344, c: 1.0, dec: 0.95, a: 0.9, p: 4.73 };
 const MESAS = { lenta: 0.9, normal: 1, rapida: 1.1 };   // ajuste de la apertura según la mesa
-// "Costo" de un tiro = metros que la bola rodaría a la velocidad de salida para gastar la misma energía.
-// Con el freno del paño (FRENO, m/s², estimado) eso da la velocidad con que hay que salir: v = √(2·FRENO·costo).
-const FRENO = 0.1;
-const VEL_FUERZA = [2, 3.5, 5, 7];   // m/s: hasta aquí es suave, media, fuerte y muy fuerte (estimados)
-const costoDe = v => v * v / (2 * FRENO);
-const COSTO_MAX = costoDe(VEL_FUERZA[3]);
+// Física del paño (valores típicos de una mesa de carambola, estimados):
+//  FRENO: frenado de una bola que rueda (m/s²); DESLIZ: frenado mientras la bola resbala (roce 0,2 × gravedad).
+const FRENO = 0.1, DESLIZ = 0.2 * 9.81;
+// Fuerzas que se prueban: velocidad de salida de la bola (m/s) para un tiro suave, medio, fuerte y muy fuerte.
+const VEL_FUERZA = [2, 3.5, 5, 7];
+const costoDe = v => v * v / (2 * FRENO);   // metros que rodaría a esa velocidad (para el texto de la fuerza)
 
 const LADOS = {
   izq: { n: { x: -1, y: 0 }, nombre: "larga izquierda", tipo: "L" },
@@ -224,15 +224,47 @@ const LADOS = {
 };
 // Efecto lateral en la escala de los sistemas: 0 a 4 (4 = máximo). Negativo = izquierda, positivo = derecha.
 const EFECTOS = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
-// s: cuánto avanza (+) o se devuelve (-) la bola después del choque. Debajo del ecuador = "jalando".
+// Altura del taco: y = −1 … 1 (1 = lo más alto sin pifiar, unos 0,6 radios del centro). Debajo del centro = "jalando".
 const ALTURAS = [
-  { s: -0.70, y: -0.8, nombre: "Muy baja (jalar fuerte)" },
-  { s: -0.45, y: -0.55, nombre: "Baja (jalando)" },
-  { s: -0.20, y: -0.28, nombre: "Media baja (jalar suave)" },
-  { s: 0.06, y: 0, nombre: "Al centro" },
-  { s: 0.29, y: 0.35, nombre: "Media alta" },
-  { s: 0.50, y: 0.7, nombre: "Alta (seguimiento)" }
+  { y: -0.8, nombre: "Muy baja (jalar fuerte)" },
+  { y: -0.55, nombre: "Baja (jalando)" },
+  { y: -0.28, nombre: "Media baja (jalar suave)" },
+  { y: 0, nombre: "Al centro" },
+  { y: 0.35, nombre: "Media alta" },
+  { y: 0.7, nombre: "Alta (seguimiento)" }
 ];
+const jala = alt => alt.y < 0;
+
+// ===================== Efecto vertical (física de la bola) =====================
+// Al pegarle a la altura b, la bola sale con giro: Rω/v = 2,5·b/R (r = 1 es rodar natural; negativo, efecto atrás).
+// Mientras gira distinto a rodar, resbala: el paño frena (o empuja) la bola y lleva el giro hacia el rodar natural.
+// Por eso el jalado se pierde con la distancia y hay que pegar más fuerte entre más lejos esté la bola 1.
+const giroInicial = y => 2.5 * 0.6 * y;
+// Velocidad y giro (r) después de recorrer d metros en línea recta, saliendo a v0 con giro r0. null si no llega.
+function rodarHasta(v0, r0, d) {
+  const u0 = v0 * (1 - r0);
+  if (Math.abs(u0) < 1e-9) { const v2 = v0 * v0 - 2 * FRENO * d; return v2 > 0 ? { v: Math.sqrt(v2), r: 1 } : null; }
+  const sg = Math.sign(u0), ts = Math.abs(u0) / (3.5 * DESLIZ), ds = v0 * ts - 0.5 * DESLIZ * sg * ts * ts;
+  if (d >= ds) {                                  // ya rueda natural al llegar
+    const vs = v0 - DESLIZ * sg * ts, v2 = vs * vs - 2 * FRENO * (d - ds);
+    return v2 > 0 ? { v: Math.sqrt(v2), r: 1 } : null;
+  }
+  let t;
+  if (sg > 0) { const disc = v0 * v0 - 2 * DESLIZ * d; if (disc <= 0) return null; t = (v0 - Math.sqrt(disc)) / DESLIZ; }
+  else t = (-v0 + Math.sqrt(v0 * v0 + 2 * DESLIZ * d)) / DESLIZ;
+  const v = v0 - DESLIZ * sg * t;
+  return v > 0.02 ? { v, r: (r0 * v0 + 2.5 * DESLIZ * sg * t) / v } : null;
+}
+// Distancia libre detrás de mi bola (por donde va el taco) hasta la banda. Si es poca, el taco pasa por encima
+// de la baranda, hay que levantarlo y no se puede pegar abajo.
+function holgura(taco, ang) {
+  const ux = -Math.cos(ang), uy = -Math.sin(ang); let t = Infinity;
+  if (ux > 1e-9) t = Math.min(t, (W - R - taco.x) / ux); else if (ux < -1e-9) t = Math.min(t, (R - taco.x) / ux);
+  if (uy > 1e-9) t = Math.min(t, (L - R - taco.y) / uy); else if (uy < -1e-9) t = Math.min(t, (R - taco.y) / uy);
+  return Math.max(0, t);
+}
+// Altura mínima del taco según esa holgura: pegada a la banda, al centro o más arriba; cerca, solo jalar suave.
+const alturaMinima = h => h < 0.025 ? 0 : h < 0.07 ? -0.3 : -1;
 
 // ===================== Estado =====================
 const CLAVE = "billar3b-v1";
@@ -259,12 +291,13 @@ function diamante(lado, x, y) { return (lado === "izq" || lado === "der") ? y / 
 function fmt(n, d = 1) { return n.toFixed(d).replace(".", ","); }
 
 // Simula la bola tacadora. ang en radianes (0 = hacia la derecha, π/2 = hacia arriba).
-// S: efecto lateral (-1 izquierda … +1 derecha). s: efecto vertical tras el choque (negativo = retroceso).
-// Devuelve null si no hay carambola válida (3 bandas antes de tocar la segunda bola).
-function simular(taco, objs, ang, S, s, mesa, grabar) {
-  let px = taco.x, py = taco.y, vx = Math.cos(ang), vy = Math.sin(ang);
-  let bandas = 0, primera = -1, costo = 0, firma = "", frac = 0;
-  const activa = [true, true], ap = BANDAS.a * MESAS[mesa];
+// S: efecto lateral (-1 izquierda … +1 derecha). y: altura del taco (−1 … 1). v0: velocidad de salida (m/s).
+// Lleva la velocidad real de la bola: resbala y rueda por el paño, pierde en cada banda y en el choque.
+// Devuelve null si no hay carambola válida (3 bandas antes de tocar la segunda bola) o si la bola no llega.
+function simular(taco, objs, ang, S, y, mesa, grabar, v0) {
+  let px = taco.x, py = taco.y, vx = v0 * Math.cos(ang), vy = v0 * Math.sin(ang);
+  let bandas = 0, primera = -1, firma = "", frac = 0, tramo = 0;
+  const activa = [true, true], ap = BANDAS.a * MESAS[mesa], r0 = giroInicial(y);
   const rec = grabar ? { puntos: [[px, py]], vel: [], bandas: [], contacto: null, favor: null } : null;
   for (let it = 0; it < 14; it++) {
     const vel = Math.hypot(vx, vy);
@@ -285,12 +318,16 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
     }
     if (t < 0) t = 0;
     px += ux * t; py += uy * t;
-    costo += t / (vel * vel);
-    if (costo > COSTO_MAX) return null;
-    if (rec) { rec.puntos.push([px, py]); rec.vel.push(vel); }   // vel[i]: rapidez en el tramo que termina en puntos[i + 1]
+    // velocidad al final del tramo: el primero con el giro del taco (resbala y luego rueda), los demás rodando
+    let giro = 1, vFin;
+    if (tramo === 0) { const st = rodarHasta(v0, r0, t); if (!st) return null; vFin = st.v; giro = st.r; }
+    else { const v2 = vel * vel - 2 * FRENO * t; if (v2 <= 0) return null; vFin = Math.sqrt(v2); }
+    tramo++;
+    vx *= vFin / vel; vy *= vFin / vel;
+    if (rec) { rec.puntos.push([px, py]); rec.vel.push(((vel + vFin) / 2) / v0); }   // vel[i]: rapidez (relativa a la salida) en el tramo que termina en puntos[i + 1]
     if (tipo === "bola") {
       if (primera >= 0) {
-        if (bandas >= 3) return { primera, bandas, costo, firma, frac, rec };
+        if (bandas >= 3) return { primera, bandas, costo: costoDe(v0), v0, firma, frac, rec };
         return null;
       }
       primera = bi; activa[bi] = false;
@@ -299,14 +336,17 @@ function simular(taco, objs, ang, S, s, mesa, grabar) {
       const cruz = ux * ny - uy * nx;
       frac = 1 - Math.abs(cruz);
       if (frac < 0.04) return null;   // demasiado fina para ser confiable
-      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas, dir: null, idx: rec.puntos.length - 1 };
-      vx = tx + s * vn * nx; vy = ty + s * vn * ny; S *= 0.9;
-      if (rec) { const v = Math.hypot(vx, vy); rec.contacto.dir = { x: vx / v, y: vy / v }; }
+      // Choque: la bola 1 se lleva la velocidad a lo largo de la línea de centros; mi bola conserva la de costado
+      // y su giro. Al dejar de resbalar queda con 5/7 de su velocidad más 2/7 de su giro (en la dirección en que venía).
+      const fT = 5 / 7 + 2 / 7 * giro, fN = 2 / 7 * giro;
+      if (rec) rec.contacto = { x: px, y: py, bola: bi, nx, ny, vn: vn / v0, frac, lado: cruz > 0 ? "derecha" : "izquierda", bandasAntes: bandas, dir: null, idx: rec.puntos.length - 1, giro };
+      vx = tx * fT + fN * vn * nx; vy = ty * fT + fN * vn * ny; S *= 0.9;
+      if (rec) { const v = Math.hypot(vx, vy); if (v > 1e-9) rec.contacto.dir = { x: vx / v, y: vy / v }; }
       firma += "B" + bi;
     } else {
       const n = LADOS[tipo].n, tdx = -n.y, tdy = n.x;    // t: dirección a lo largo de la banda
-      const vn = vx * n.x + vy * n.y, vt = vx * tdx + vy * tdy;
-      const sinI = Math.min(1, Math.abs(vt) / vel);
+      const vn = vx * n.x + vy * n.y, vt = vx * tdx + vy * tdy, v = Math.hypot(vx, vy);
+      const sinI = Math.min(1, Math.abs(vt) / v);
       if (rec && rec.favor === null && Math.abs(S) > 0.01) rec.favor = S * vt < 0;   // efecto a favor (corrido) en la 1.ª banda
       const e = BANDAS.e * (1 - ap * Math.pow(sinI, BANDAS.p));
       const nvt = vt * BANDAS.ret - BANDAS.k * S * vn;
@@ -505,7 +545,7 @@ function sistemaParaguas(sol, b1pos, taco) {
   if (sol.fam.corto !== "2BP" || !rec.favor || bs.length > 4 || LADOS[antes[0].lado].tipo !== "L" || !tras.length
       || LADOS[tras[0].lado].tipo !== "L" || tras[0].lado === antes[0].lado) return null;
   const nEf = nivelEfecto(EFECTOS[sol.ie]);
-  if (nEf < 2 || nEf > 3 || ALTURAS[sol.ia].s <= 0) return null;
+  if (nEf < 2 || nEf > 3 || ALTURAS[sol.ia].y <= 0) return null;
   const [a1, a2] = antes, ky = a2.lado === "sup" ? L : 0, sg = ky ? -1 : 1, desdeK = y => Math.abs(ky - y) / DL;
   const xb = a1.lado === "izq" ? 0 : W, xs = tras[0].lado === "izq" ? 0 : W;
   // salida: la línea de tiro hacia atrás hasta la larga de la 3.ª banda
@@ -535,14 +575,15 @@ function sistemaParaguas(sol, b1pos, taco) {
     salida: { lado: tras[0].lado, x: xs, y: ySal }, desde: { x: taco.x, y: taco.y } };
 }
 
-// Robustez: prueba el tiro con pequeños errores de puntería (±0,3° y ±0,6°), de efecto (±½ efecto)
-// y de altura del taco. Cuenta en cuántos casos igual se hace la carambola (por cualquier recorrido).
-const ERR_ANG = [-0.6, -0.3, 0, 0.3, 0.6].map(g => g * Math.PI / 180), ERR_EF = [-0.12, 0, 0.12], ERR_ALT = [-0.08, 0, 0.08];
-function robustez(taco, objs, ang, S, s, mesa) {
+// Robustez: prueba el tiro con pequeños errores de puntería (±0,3° y ±0,6°), de efecto (±½ efecto),
+// de altura del taco y de fuerza (±10 %). Cuenta en cuántos casos igual se hace la carambola (por cualquier recorrido).
+const ERR_ANG = [-0.6, -0.3, 0, 0.3, 0.6].map(g => g * Math.PI / 180), ERR_EF = [-0.12, 0, 0.12];
+const ERR_GOLPE = [[-0.1, 1], [0, 1], [0.1, 1], [0, 0.9], [0, 1.1]];   // [error de altura, factor de fuerza]
+function robustez(taco, objs, ang, S, y, mesa, v0) {
   let ok = 0, tot = 0;
-  for (const da of ERR_ANG) for (const de of ERR_EF) for (const dh of ERR_ALT) {
+  for (const da of ERR_ANG) for (const de of ERR_EF) for (const [dh, fv] of ERR_GOLPE) {
     tot++;
-    if (simular(taco, objs, ang + da, S + de, s + dh, mesa, false)) ok++;   // sin recortar: con efecto máximo también se puede pasar
+    if (simular(taco, objs, ang + da, S + de, y + dh, mesa, false, v0 * fv)) ok++;   // sin recortar: con efecto máximo también se puede pasar
   }
   return ok / tot;
 }
@@ -566,14 +607,16 @@ function buscar() {
   const taco = estado.bolas[mia], objs = otras.map(b => estado.bolas[b]);
   const N = 1800, paso = 2 * Math.PI / N, pasoGrados = 360 / N;
   const grupos = [];
-  for (let ie = 0; ie < EFECTOS.length; ie++) for (let ia = 0; ia < ALTURAS.length; ia++) {
-    const propios = [];
+  // la altura que se puede usar depende de cuánto espacio hay detrás de mi bola para el taco
+  const minAlt = []; for (let k = 0; k < N; k++) minAlt.push(alturaMinima(holgura(taco, k * paso)));
+  for (let iv = 0; iv < VEL_FUERZA.length; iv++) for (let ie = 0; ie < EFECTOS.length; ie++) for (let ia = 0; ia < ALTURAS.length; ia++) {
+    const propios = [], y = ALTURAS[ia].y, v0 = VEL_FUERZA[iv];
     let g = null;
     for (let k = 0; k < N; k++) {
-      const r = simular(taco, objs, k * paso, EFECTOS[ie], ALTURAS[ia].s, estado.mesa, false);
+      const r = y >= minAlt[k] - 1e-9 ? simular(taco, objs, k * paso, EFECTOS[ie], y, estado.mesa, false, v0) : null;
       const clave = r ? r.firma : null;
       if (clave && g && g.clave === clave) g.n++;
-      else { if (g) propios.push(g); g = clave ? { clave, k0: k, n: 1, ie, ia } : null; }
+      else { if (g) propios.push(g); g = clave ? { clave, k0: k, n: 1, ie, ia, iv } : null; }
     }
     if (g) propios.push(g);
     // la vuelta es un círculo: si el último grupo termina en 360° y el primero empieza en 0° con el mismo
@@ -584,14 +627,22 @@ function buscar() {
     }
     grupos.push(...propios);
   }
+  // El mismo tiro (efecto, altura y recorrido, con ángulos que se cruzan) a varias fuerzas: queda el más suave
+  const vistos = new Map(), unicos = [];
+  for (const g of grupos) {   // ya vienen de la fuerza más suave a la más fuerte
+    const id = g.ie + "|" + g.ia + "|" + g.clave, lista = vistos.get(id) || [];
+    if (lista.some(o => g.k0 < o.k0 + o.n && o.k0 < g.k0 + g.n)) continue;
+    lista.push(g); vistos.set(id, lista); unicos.push(g);
+  }
+  grupos.length = 0; grupos.push(...unicos);
   grupos.sort((a, b) => b.n - a.n);
   const candidatas = [];
   // todas las de bola directa (son ventanas angostas) y las 100 bandas previas más anchas
   const directos = grupos.filter(g => g.clave[0] === "B"), conPrevia = grupos.filter(g => g.clave[0] !== "B" && g.n >= 2).slice(0, 100);
   for (const g of directos.concat(conPrevia)) {
     const ang = (g.k0 + (g.n - 1) / 2) * paso;
-    const S = EFECTOS[g.ie], alt = ALTURAS[g.ia];
-    const r = simular(taco, objs, ang, S, alt.s, estado.mesa, true);
+    const S = EFECTOS[g.ie], alt = ALTURAS[g.ia], v0 = VEL_FUERZA[g.iv];
+    const r = simular(taco, objs, ang, S, alt.y, estado.mesa, true, v0);
     if (!r) continue;
     const c = r.rec.contacto;
     if (primera !== "auto" && otras[c.bola] !== primera) continue;   // el jugador eligió qué bola tocar primero (o es la salida)
@@ -605,16 +656,19 @@ function buscar() {
     const pegada = luz < 0.012;
     const sol = { ang, ancho: g.n * pasoGrados, beso, besoTaco, pegada, r, objPts, ie: g.ie, ia: g.ia, b1: otras[c.bola], b2: otras[1 - c.bola], mira: puntoMira(taco, ang) };
     sol.fam = familia(sol, b1);
-    sol.rob = robustez(taco, objs, ang, S, alt.s, estado.mesa);
+    sol.rob = robustez(taco, objs, ang, S, alt.y, estado.mesa, v0);
+    const hueco = holgura(taco, ang);
     // Puntaje de facilidad: parte del margen de error y baja por cada cosa que hace el tiro más exigente.
     // Con él se ordenan las opciones y se decide si son fáciles, medias o difíciles.
     let p = sol.rob + 0.004 * sol.ancho;
     const motivos = [];
     const baja = (f, motivo) => { p *= f; motivos.push(motivo); };
-    if (r.costo > costoDe(VEL_FUERZA[2])) baja(0.6, "mucha fuerza"); else if (r.costo > costoDe(VEL_FUERZA[1])) baja(0.85, "fuerza");
+    if (v0 > VEL_FUERZA[2]) baja(0.6, "mucha fuerza"); else if (v0 > VEL_FUERZA[1]) baja(0.85, "fuerza");
+    if (hueco < 0.025) baja(0.7, "tu bola está pegada a la banda (taco levantado)");
+    else if (hueco < 0.07) baja(0.85, "tu bola está cerca de la banda (taco levantado)");
     if (c.frac < 0.2) baja(0.65, "tome muy fino"); else if (c.frac < 0.3) baja(0.85, "tome fino");   // difíciles de calibrar en la mesa
     if (sol.fam.previa) baja(0.75, "banda previa");                 // se suman dos errores
-    if (alt.s < 0) baja(1 + 0.35 * alt.s, "jalando");               // más exigente entre más abajo
+    if (jala(alt)) baja(1 + 0.3 * alt.y, "jalando");                 // más exigente entre más abajo
     if (Math.abs(S) === 1) baja(0.93, "efecto máximo");
     if (!sol.fam.conocida) baja(0.8, "recorrido poco común");
     if (beso) baja(0.45, "riesgo de beso con la " + NOMBRES[otras[1 - c.bola]]);
@@ -640,6 +694,8 @@ function buscar() {
     const mismas = todas.filter(y => y.b1 === x.b1 && y.fam.corto === x.fam.corto);
     if (mismas.length >= 2 || todas.filter(y => y.fam.corto === x.fam.corto).length >= 3) continue;
     if (mismas.some(y => Math.abs(octavos(y) - octavos(x)) < 2 && Math.abs(y.ie - x.ie) < 2 && y.ia === x.ia)) continue;
+    // el mismo recorrido con casi la misma puntería y efecto, solo con otra altura o fuerza: es la misma jugada
+    if (mismas.some(y => y.r.firma === x.r.firma && y.ie === x.ie && Math.abs(y.ang - x.ang) < 0.02)) continue;
     if (todas.filter(y => efClave(y) === efClave(x)).length >= 3) continue;
     grupo.push(x);
   }
@@ -672,7 +728,7 @@ function buscar() {
     const m = candidatas.find(x => x.sistema && x.sistema.tipo === "2bp") || candidatas.find(es2BP);
     if (m && (!mejorDirecta || m.puntaje >= 0.5 * mejorDirecta.puntaje)) meter(m);
   }
-  const jalada = x => ALTURAS[x.ia].s < 0;
+  const jalada = x => jala(ALTURAS[x.ia]);
   if (!elegidas.some(jalada)) {
     const mejorJalada = candidatas.find(x => jalada(x) && !x.fam.previa) || candidatas.find(jalada);
     if (mejorJalada) meter(mejorJalada);
@@ -774,7 +830,7 @@ function pintarResultados() {
   const notaSalida = esSalida() ? `<p class="nota"><b>Es la salida:</b> por reglamento hay que tocar primero la roja, así que solo muestro tiros por la roja.</p>` : "";
   const chips = soluciones.map((s, i) => {
     const [cl, tx] = nivel(s);
-    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}${s.sistema && s.sistema.tipo === "mitades" ? " · mitades" : ""}${ALTURAS[s.ia].s < 0 ? " · jalando" : ""}</button>`;
+    return `<button type="button" class="chip" data-i="${i}" aria-pressed="${i === elegida}"><span class="nivel n-${cl}"></span>${i + 1} · ${s.fam.corto} · ${tx}${s.sistema && s.sistema.tipo === "mitades" ? " · mitades" : ""}${jala(ALTURAS[s.ia]) ? " · jalando" : ""}</button>`;
   }).join("");
   const s = soluciones[elegida], c = s.r.rec.contacto, [cl, tx] = nivel(s);
   const ef = EFECTOS[s.ie], alt = ALTURAS[s.ia], favor = s.r.rec.favor;
@@ -835,7 +891,7 @@ function pintarResultados() {
         <dt>Fuerza</dt><dd>${textoFuerza(s.r.costo)}</dd>
         ${filaSistema}
         <dt>Bandas</dt><dd><ol class="recorrido">${lista}</ol></dd>
-        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto y altura${s.motivos.length ? `; lo hace más difícil: ${s.motivos.join(", ")}` : ""}.</dd>
+        <dt>Margen</dt><dd><span class="nivel n-${cl}" style="display:inline-block"></span> ${tx}: entra en <span class="num">${Math.round(s.rob * 100)}%</span> de los tiros con pequeños errores de puntería, efecto, altura y fuerza${s.motivos.length ? `; lo hace más difícil: ${s.motivos.join(", ")}` : ""}.</dd>
       </dl>
       ${s.pegada ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} está pegada a la banda; tu bola la toca casi al mismo tiempo que la banda y el choque es poco confiable.</p>` : ""}
       ${s.besoTaco ? `<p class="aviso">Ojo: la ${NOMBRES[s.b1]} rebota y puede cruzarse con tu bola (beso).</p>` : ""}

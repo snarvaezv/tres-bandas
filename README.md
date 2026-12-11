@@ -21,11 +21,19 @@ Las bolas se pueden ubicar arrastrándolas o con el botón **Foto**: tomas (o es
 Uso: abrir https://snarvaezv.github.io/tres-bandas/ en Safari del iPhone → Compartir → Agregar a inicio.
 
 ## Cómo calcula
-Prueba 1.800 direcciones de tiro con 9 efectos laterales (de 0 a 4, en cuartos) y 7 alturas (tres de ellas debajo del ecuador, jalando), y simula los rebotes. Se queda con los tiros en que la bola toca tres bandas antes de la segunda bola, y descarta los de más de 6 bandas. Siempre muestra al menos una opción jalando si existe.
+Prueba 1.800 direcciones de tiro con 9 efectos laterales (de 0 a 4, en cuartos), 6 alturas del taco (tres de ellas debajo del centro, jalando) y 4 fuerzas, y simula el recorrido. Si el mismo tiro sale con varias fuerzas, se queda con la más suave. Se queda con los tiros en que la bola toca tres bandas antes de la segunda bola, y descarta los de más de 6 bandas. Siempre muestra al menos una opción jalando si existe.
 
 Si las bolas están en la posición de salida, solo muestra tiros que tocan primero la roja, como manda el reglamento.
 
-La fuerza se estima con la velocidad de salida que necesita el tiro (suave hasta 2 m/s, media hasta 3,5, fuerte hasta 5, muy fuerte hasta 7), con un freno del paño **estimado**.
+**Física de la bola.** La simulación lleva la velocidad real de la bola: suave 2 m/s, media 3,5, fuerte 5 y muy fuerte 7 m/s.
+- Pegarle arriba o abajo le da giro. Mientras el giro no es el de rodar natural, la bola resbala, y el paño la frena y le va quitando ese giro. Por eso **el jalado se pierde con la distancia**: con la bola 1 lejos hay que pegar más fuerte, o ya no se devuelve.
+- En el choque, la bola 1 se lleva la velocidad a lo largo de la línea de centros. Tu bola conserva la de costado y su giro, y termina con 5/7 de su velocidad más 2/7 de su giro. Con un choque casi lleno, a tu bola le queda poca energía.
+- Después de una banda, la bola ya rueda natural, así que el jalado no pasa de la primera banda.
+- La bola pierde velocidad rodando (freno del paño), en cada banda y en el choque. Si no le alcanza para llegar a la segunda bola, el tiro se descarta.
+- Si tu bola está pegada a la banda por donde va el taco, hay que levantarlo: no se puede jalar (y cerca de la banda, solo jalar suave). La app no propone esos golpes y marca el tiro como más difícil.
+- El margen de error también prueba errores de fuerza de ±10 %.
+
+Los valores del paño (roce al resbalar 0,2 y freno al rodar 0,1 m/s²) son **típicos, estimados**.
 
 El rebote en la banda está **ajustado con los sistemas de carambola** (clásico de Salida − Ataque = Llegada con efecto 4, sistema de mitades sin efecto y la regla de 1,5). Con ese ajuste, los recorridos quedan, en promedio, a 0,14 diamantes de lo que dan los sistemas. También tiene en cuenta que la banda le imprime efecto a la bola.
 
